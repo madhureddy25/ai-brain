@@ -1,2 +1,2 @@
-{"recommendations": ["ms-python.python", "ms-python.debugpy", "charliermarsh.ruff", "ms-vscode-remote.remote-wsl", "ms-vscode-remote.remote-containers",
- "usernamehw.errorlens", "eamodio.gitlens", "yzhang.markdown-all-in-one"]}
+{"recommendations": ["ms-python.python", "ms-python.vscode-pylance", "ms-python.debugpy", "charliermarsh.ruff", "ms-toolsai.jupyter", "ms-vscode-remote.remote-wsl",
+ "ms-vscode-remote.remote-containers", "ms-azuretools.vscode-docker", "usernamehw.errorlens", "eamodio.gitlens", "yzhang.markdown-all-in-one", "bierner.markdown-mermaid", "redhat.vscode-yaml", "golang.go"]}

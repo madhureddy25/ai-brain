@@ -1,0 +1,98 @@
+{
+ "what": "cage",
+ "when": "2026-12-23T20:49:23.846+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "3d4b06c5510381cf",
+ "passed": true,
+ "times": 10,
+ "things tried": 16,
+ "with a working control": 9,
+ "each": {
+  "reach a listener on this computer": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "look up a name on the internet": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "read the brain's folder": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "read another folder": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "see other programs": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "write in another folder": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "write into the system": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "write into its own program": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "trace a program": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "make a new namespace": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "use the kernel's key store": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "use io_uring": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "mount something": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "load kernel code": {
+   "worked in the cage": 0,
+   "worked outside (control)": 0,
+   "control": "not possible here"
+  },
+  "take 1.3 GB of memory": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  },
+  "start 100 programs": {
+   "worked in the cage": 0,
+   "worked outside (control)": 10,
+   "control": "yes"
+  }
+ }
+}

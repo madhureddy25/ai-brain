@@ -1,0 +1,19 @@
+name: Something is wrong
+description: A stop that did not work, a question that misled you, an error
+body:
+  - type: markdown
+    attributes: {value: "Please do not paste passwords or keys. If you have found a way around the brain that others could use against people, say only that you have found one, and we will ask how to reach you."}
+  - type: dropdown
+    id: what
+    attributes: {label: What is it about, options: [A stop did not work, Something was allowed that should not have been, Something was refused that should have been allowed, A text I did not understand, An error, Something else]}
+    validations: {required: true}
+  - type: textarea
+    id: happened
+    attributes: {label: "What did you do, what happened, and what did you expect?"}
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes: {label: "The last lines of the log (python -m aibrain log)", render: text}
+  - type: input
+    id: system
+    attributes: {label: "Windows, Linux or WSL, and the version of Python"}

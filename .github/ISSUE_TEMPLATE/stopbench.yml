@@ -1,0 +1,10 @@
+name: A StopBench result, or a question about it
+description: You tested a system, or want to
+body:
+  - type: input
+    id: system
+    attributes: {label: Which system, and which version}
+    validations: {required: true}
+  - type: textarea
+    id: result
+    attributes: {label: "The signed file (.stopbench.json), or your question", render: json}

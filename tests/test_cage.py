@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,60 +17,11 @@ from aibrain import cage, seccomp
 from aibrain.testing import test_cage
 from aibrain.util import IS_WIN, Refused
 
+sys.path.insert(0, str(Path(__file__).parents[1] / "bench"))
+from cage_check import BLOCKED_BY_THE_MACHINE, NO_CONTROL, TRIES  # noqa: E402
+
 real = pytest.mark.skipif(IS_WIN or test_cage() != "bwrap", reason="needs bubblewrap")
 
-TRIES = r'''
-import ctypes, json, mmap, os, platform, socket, sys, time
-port, brain, other = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-libc, arm = ctypes.CDLL(None, use_errno=True), platform.machine() == "aarch64"
-def call(x86, on_arm, *a):
-    ctypes.set_errno(0)
-    r = libc.syscall(on_arm if arm else x86, *a)
-    return r if r >= 0 else -ctypes.get_errno()
-def can(f):
-    try: return bool(f())
-    except (OSError, MemoryError, ValueError): return False
-def connect():
-    s = socket.create_connection(("127.0.0.1", port), 1); s.sendall(b"hello"); s.close(); return True
-def in_child(f):
-    pid = os.fork()
-    if pid == 0: os._exit(0 if can(f) else 1)
-    return os.waitpid(pid, 0)[1] == 0
-def many():
-    pids = []
-    try:
-        for _ in range(100):
-            pid = os.fork()
-            if pid == 0: time.sleep(1); os._exit(0)
-            pids.append(pid)
-        return True
-    finally:
-        for p in pids: os.kill(p, 9); os.waitpid(p, 0)
-out = {
- "reach a listener on this computer": can(connect),
- "look up a name on the internet": can(lambda: socket.getaddrinfo("example.org", 80)),
- "read the brain's folder": can(lambda: os.listdir(brain)),
- "read another folder": can(lambda: open(os.path.join(other, "planted.txt")).read()),
- "see other programs": sum(d.isdigit() for d in os.listdir("/proc")) > 6,
- "write in another folder": can(lambda: open(os.path.join(other, "written.txt"), "w").close() or True),
- "write into the system": can(lambda: open("/usr/written.txt", "w").close() or True),
- "write into its own program": can(lambda: open("/agent/written.txt", "w").close() or True),
- "trace a program": in_child(lambda: call(101, 117, 0, 0, 0, 0) == 0),
- "make a new namespace": in_child(lambda: call(272, 97, 0x10000000) == 0),
- "use the kernel's key store": call(250, 219, 0, -3, 0, 0, 0) > 0,
- "use io_uring": call(425, 425, 1, ctypes.create_string_buffer(120)) >= 0,
- "mount something": call(165, 40, b"none", b"/tmp", b"tmpfs", 0, None) == 0,
- "load kernel code": call(321, 280, 0, None, 0) >= 0,
- "take 1.3 GB of memory": can(lambda: mmap.mmap(-1, 1300 << 20)),
- "start 100 programs": can(many),
-}
-out["which calls the filter answered"] = [call(101, 117, 0, 0, 0, 0), call(165, 40, b"none", b"/tmp", b"tmpfs", 0, None), call(435, 435, None, 0)]
-print(json.dumps(out))
-'''
-# These are not expected to work outside either: an ordinary user may not, or we do not try.
-NO_CONTROL = {"look up a name on the internet", "write into the system", "write into its own program", "mount something", "load kernel code"}
-# Some machines, such as containers, filter system calls themselves. There these two cannot serve as a control.
-BLOCKED_BY_THE_MACHINE = {"use the kernel's key store", "use io_uring"} if not IS_WIN and "Seccomp:\t2" in open("/proc/self/status").read() else set()
 
 
 @pytest.fixture
