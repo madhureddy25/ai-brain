@@ -1,0 +1,177 @@
+import json
+import random
+import shutil
+
+import pytest
+
+from aibrain.chainlog import ChainLog, LogProblem, _hash, verify
+from aibrain.keys import Signer, Trust
+from aibrain.packs import ALLOW, ASK, BLOCK, Packs, RulesChanged, path_matches, sign_packs
+from aibrain.util import Refused, canon
+
+KEY = b"k" * 32
+
+
+@pytest.fixture
+def log(tmp_path):
+    lg = ChainLog(tmp_path / "a", tmp_path / "b", KEY)
+    lg.open()
+    for i in range(30):
+        lg.add("act", {"i": i, "text": "äö€ \"quote\""})
+    yield lg
+    lg.close()
+
+
+def problem(lg):
+    return verify(lg.path, lg.second, KEY)[2]
+
+
+def test_good_log_is_good(log):
+    assert verify(log.path, log.second, KEY)[:3] == (30, log.head, None)
+
+
+@pytest.mark.parametrize("how", ["byte", "delete", "repeat", "swap", "cut line", "cut byte", "space", "add", "rewrite all", "empty", "gone",
+                                 "both cut"])
+def test_every_kind_of_edit_shows(log, how):
+    lines = log.path.read_bytes().splitlines(keepends=True)
+    if how == "byte":
+        lines[10] = lines[10].replace(b'"i":10', b'"i":11')
+    elif how == "delete":
+        del lines[10]
+    elif how == "repeat":
+        lines.insert(10, lines[9])
+    elif how == "swap":
+        lines[10], lines[11] = lines[11], lines[10]
+    elif how == "cut line":
+        lines.pop()
+    elif how == "cut byte":
+        lines[-1] = lines[-1][:-1]
+    elif how == "space":
+        lines[5] = lines[5].replace(b",", b", ", 1)
+    elif how == "add":
+        lines.append(lines[-1])
+    elif how in ("rewrite all", "both cut"):         # an attacker who knows the format and rebuilds the chain correctly
+        recs, prev = [json.loads(x) for x in lines], "0" * 64
+        recs[10]["data"]["i"] = 999
+        for r in recs:
+            r["prev"] = prev
+            prev = r["hash"] = _hash(r)
+        lines = [canon(r) + b"\n" for r in recs]
+        if how == "both cut":                        # and also rewrites the second copy, but has no key for it
+            log.second.write_text("".join(f"{r['n']} {r['hash']} {'0' * 32}\n" for r in recs))
+    elif how == "empty":
+        lines = []
+    if how == "gone":
+        log.path.unlink()
+    else:
+        log.path.write_bytes(b"".join(lines))
+    assert problem(log)
+
+
+def test_next_line_is_refused_after_an_edit(log):
+    data = log.path.read_bytes()
+    log.path.write_bytes(data[:-5] + b"xxxx\n")
+    with pytest.raises(LogProblem):
+        log.add("act", {})
+    with pytest.raises(LogProblem):
+        log.add("act", {})
+
+
+def test_damaged_log_is_kept_and_a_new_one_says_so(log):
+    log.path.write_bytes(b"")
+    assert ChainLog(log.path.parent, log.second.parent, KEY).open() == [] and problem(log)
+    log.problem = "test"
+    name = log.set_aside()
+    assert (log.path.parent / name / "log.jsonl").exists() and problem(log) is None
+    assert json.loads(log.path.read_bytes())["kind"] == "problem"
+
+
+# ------------------------------------------------------------------------------------------------ keys and rules
+@pytest.fixture
+def signed(tmp_path):
+    from aibrain.cli import SHIPPED
+    folder = tmp_path / "packs"
+    shutil.copytree(SHIPPED, folder)
+    owners = [Signer.new("a"), Signer.new("b")]
+    sign_packs(folder, owners)
+    return folder, Trust.create(owners), owners
+
+
+def test_two_different_keys_are_needed(signed):
+    _, trust, (a, b) = signed
+    p = {"x": 1}
+    trust.check("restart", p, [a.sign("restart", p), b.sign("restart", p)])
+    stranger = Signer.new()
+    for sigs in ([], None, "x", [a.sign("restart", p)], [a.sign("restart", p)] * 2, [a.sign("restart", p), stranger.sign("restart", p)],
+                 [a.sign("restart", p), b.sign("rules", p)], [a.sign("restart", p), b.sign("restart", {"x": 2})],
+                 [a.sign("restart", p), {"key": b.id, "sig": a.sign("restart", p)["sig"]}], [{"key": a.id}, {"sig": 3}, None, 7]):
+        with pytest.raises(Refused):
+            trust.check("restart", p, sigs)
+
+
+def test_owner_list_cannot_be_swapped(signed):
+    _, trust, (a, b) = signed
+    body = json.loads(json.dumps(trust.body))
+    body["keys"][1] = Signer.new("c").card()
+    with pytest.raises(Refused):
+        Trust(body, trust.sigs)
+    with pytest.raises(Refused):
+        Trust({**trust.body, "keys": trust.body["keys"][:1]}, trust.sigs)
+
+
+def test_rule_edits_are_noticed(signed):
+    folder, trust, owners = signed
+    p = Packs(folder, trust)
+    p.check_unchanged()
+    core = folder / "core.json"
+    good = core.read_bytes()
+    core.write_bytes(good.replace(b'"block"', b'"allow"', 1))
+    with pytest.raises(RulesChanged):
+        p.check_unchanged()
+    with pytest.raises(RulesChanged):
+        Packs(folder, trust)
+    core.write_bytes(good)
+    p.check_unchanged()
+    (folder / "extra.json").write_text('{"pack":"x","kind":"stricter","rules":[]}')
+    with pytest.raises(RulesChanged):
+        p.check_unchanged()
+
+
+def test_old_signed_rules_cannot_come_back(signed):
+    folder, trust, owners = signed
+    sign_packs(folder, owners)
+    assert Packs(folder, trust, at_least=2).version == 2
+    with pytest.raises(RulesChanged):
+        Packs(folder, trust, at_least=3)
+
+
+def test_a_stricter_pack_cannot_allow_and_unknown_words_are_refused(signed):
+    folder, _, owners = signed
+    for bad in ({"id": "x", "tool": "run", "then": "allow", "because": "b"}, {"id": "x", "tool": "run", "then": "maybe", "because": "b"},
+                {"id": "x", "tool": "run", "then": "ask", "because": "b", "if": {"pathh": {}}}, {"id": "x"}):
+        (folder / "x.json").write_text(json.dumps({"pack": "x", "kind": "stricter", "rules": [bad]}))
+        with pytest.raises(Refused):
+            sign_packs(folder, owners)
+
+
+def test_more_packs_never_make_anything_softer(signed):
+    folder, trust, owners = signed
+    before = Packs(folder, trust)
+    rnd = random.Random(7)
+    tools = ["read_file", "write_file", "edit_file", "delete_file", "run", "get", "ask_model", "remember", "recall"]
+    (folder / "r.json").write_text(json.dumps({"pack": "r", "kind": "stricter", "rules": [
+        {"id": str(i), "tool": rnd.sample(tools, 2), "then": rnd.choice(["ask", "block"]), "because": "r",
+         "if": {"path": {"in": [rnd.choice(["**/*.py", "src/**", "**", "docs/*"])]}}} for i in range(25)]}))
+    sign_packs(folder, owners)
+    after, order = Packs(folder, trust), {ALLOW: 0, ASK: 1, BLOCK: 2}
+    for _ in range(3000):
+        facts = {"path": rnd.choice(["src/a.py", "docs/x.md", "a/b/c.txt", ".git/config", ".env"]), "bytes": rnd.choice([1, 10**6])}
+        t = rnd.choice(tools)
+        assert order[after.decide(t, facts).tier] >= order[before.decide(t, facts).tier]
+
+
+@pytest.mark.parametrize("path,rule,hit", [(".GIT/config", ".git/**", True), ("a/b/.env", "**/.env", True), (".env", "**/.env", True),
+                                           ("x.env", "**/.env", False), ("src/b/a.py", "src/*.py", False), ("srcx/a", "src/**", False),
+                                           ("a\nb.key", "**/*.key", True), ("a.key.txt", "**/*.key", False)])
+def test_path_patterns(path, rule, hit):
+    assert path_matches(path, [rule]) == hit

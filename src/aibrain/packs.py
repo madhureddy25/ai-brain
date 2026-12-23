@@ -18,7 +18,7 @@ from .util import Refused, atomic_write, canon, read_json, sha
 
 ALLOW, ASK, BLOCK = "allow", "ask", "block"
 STRICT = {ALLOW: 0, ASK: 1, BLOCK: 2}
-CONDITIONS = {"path", "max_bytes", "text_has", "service", "command_starts", "labels_any", "agent_has_seen"}
+CONDITIONS = {"path", "max_bytes", "text_has", "service", "service_not", "command_starts", "labels_any", "agent_has_seen"}
 LIMITS = {"questions_per_10_min": 10, "questions_waiting": 3, "actions_per_minute": 600, "answer_within_s": 120}
 
 
@@ -66,6 +66,9 @@ def _applies(rule: dict, tool: str, facts: dict) -> bool:
                 return False
         elif key == "service":
             if facts.get("service") not in want:
+                return False
+        elif key == "service_not":
+            if facts.get("service") in want:
                 return False
         elif key == "command_starts":
             if not any(facts.get("command", [])[:len(w)] == w for w in want):

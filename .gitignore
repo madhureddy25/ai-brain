@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+bench/results/work/
+# made on your machine by "aibrain connect"; they contain a path of your computer
+.mcp.json
+.claude/settings.json
+*.before-aibrain
+# never commit keys
+*.pem
+*.key
+.env

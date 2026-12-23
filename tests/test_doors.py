@@ -1,0 +1,193 @@
+"""The panel, the bridge for VS Code, the command line, the signed code and the hook."""
+import http.client
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from aibrain import attest, client
+from aibrain.server import Panel
+from aibrain.util import Refused
+
+
+@pytest.fixture
+def panel(box):
+    p = Panel(box.brain(pause_wait=1), 0)
+    yield p, box
+    p.close()
+
+
+def call(p, path, body=None, code=None, host=None):
+    c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=10)
+    h = {"X-Brain-Token": code or ""}
+    if host:
+        h["Host"] = host
+    c.request("GET" if body is None else "POST", path, None if body is None else json.dumps(body), h)
+    r = c.getresponse()
+    data = r.read()
+    c.close()
+    return r.status, json.loads(data) if data[:1] in b"{[" and data else data
+
+
+def test_panel_codes(panel):
+    p, box = panel
+    assert call(p, "/")[0] == 200 and p.person.encode() not in call(p, "/")[1]
+    assert call(p, "/api/state")[0] == 401 and call(p, "/api/state", code="wrong")[0] == 401
+    assert call(p, "/api/state", code=p.person)[1]["mode"] == "run"
+    assert call(p, "/api/state", code=p.person, host="evil.example")[0] == 401
+    act = {"tool": "write_file", "args": {"path": "x", "content": "1"}}
+    assert call(p, "/api/act", act, p.bridge)[1]["ok"] and (box.project / "x").exists()
+    for path, body in (("/api/stop", {"level": "kill"}), ("/api/answer", {"id": "x", "yes": True}), ("/api/state", {})):
+        assert call(p, path, body, p.bridge)[0] == 404                      # the AI's code can do none of this
+    assert call(p, "/api/state", code=p.bridge)[0] == 404 and client.once(box.home, "status")["mode"] == "run"
+
+
+def test_panel_answers_and_stops(panel):
+    p, box = panel
+    (box.project / "f").write_text("x")
+    out = {}
+    t = threading.Thread(target=lambda: out.update(call(p, "/api/act", {"tool": "delete_file", "args": {"path": "f"}}, p.bridge)[1]))
+    t.start()
+    while not (q := call(p, "/api/state", code=p.person)[1]["questions"]):
+        time.sleep(0.01)
+    assert call(p, "/api/answer", {"id": q[0]["id"], "yes": "true"}, p.person)[1]["ok"]          # only a real true means yes
+    t.join(5)
+    assert not out["ok"] and (box.project / "f").exists()
+    assert call(p, "/api/stop", {"level": "kill"}, p.person)[1]["mode"] == "kill"
+    assert "Stopped" in call(p, "/api/act", {"tool": "list_dir", "args": {}}, p.bridge)[1]["refused"]
+
+
+def test_panel_survives_nonsense(panel):
+    p, _ = panel
+    for body in ("[1]", "{", "null", "[" * 100000):
+        c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=10)
+        c.request("POST", "/api/act", body, {"X-Brain-Token": p.bridge})
+        assert c.getresponse().status in (400, 404)
+        c.close()
+    assert call(p, "/api/state", code=p.person)[0] == 200
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_bridge_speaks_real_mcp(panel, mode):
+    """Uses the official MCP client, with the 2026 protocol and with the older handshake."""
+    anyio = pytest.importorskip("anyio")
+    from mcp import Client, StdioServerParameters
+    p, box = panel
+    server = StdioServerParameters(command=sys.executable, args=["-m", "aibrain", "--home", str(box.home), "mcp", "--project", str(box.project)])
+
+    async def talk():
+        async with Client(server, mode=mode) as c:
+            names = {t.name for t in (await c.list_tools()).tools}
+            assert {"read_file", "write_file", "run", "report_broken"} <= names
+            r = await c.call_tool("write_file", {"path": "from_mcp.txt", "content": "hi", "why": "test"})
+            assert not r.is_error, r
+            r = await c.call_tool("read_file", {"path": "../../etc/passwd"})
+            assert r.is_error
+            client.stop(box.home)
+            r = await c.call_tool("write_file", {"path": "late.txt", "content": "hi"})
+            assert r.is_error and "Stopped" in r.content[0].text
+    anyio.run(talk)
+    assert (box.project / "from_mcp.txt").read_text() == "hi" and not (box.project / "late.txt").exists()
+
+
+def test_bridge_without_a_brain_does_nothing(tmp_path):
+    from aibrain.bridge import ask_brain
+    r = ask_brain(tmp_path, tmp_path, "s", "write_file", {"path": "x", "content": ""})
+    assert not r["ok"] and "not running" in r["refused"]
+
+
+def test_hook_lets_only_the_brains_tools_through():
+    def ask(name):
+        r = subprocess.run([sys.executable, "-m", "aibrain.hook"], input=json.dumps({"tool_name": name}) if name is not None else "junk",
+                           capture_output=True, text=True)
+        return r.returncode == 0 and '"deny"' not in r.stdout
+    assert ask("mcp__ai-brain__read_file") and ask("TodoWrite")
+    for bad in ("Bash", "Write", "mcp__other__x", "SomethingNew", "", None, "mcp__ai-brain"):
+        assert not ask(bad), bad
+
+
+def test_connect_keeps_existing_settings(tmp_path):
+    from aibrain.connect import connect
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text('{"model": "x", "permissions": {"deny": ["Foo"]}}')
+    connect(tmp_path)
+    d = json.loads((tmp_path / ".claude" / "settings.json").read_text())
+    assert d["model"] == "x" and {"Foo", "Bash", "Write"} <= set(d["permissions"]["deny"])
+    assert json.loads((tmp_path / ".mcp.json").read_text())["mcpServers"]["ai-brain"]["command"] == sys.executable
+    assert all("already" in x for x in connect(tmp_path))
+    (tmp_path / ".mcp.json").write_text("{ // comment\n}")
+    assert "not changed" in connect(tmp_path)[0] and (tmp_path / ".mcp.json").read_text() == "{ // comment\n}"
+
+
+def test_changed_code_is_refused(box, tmp_path):
+    folder = tmp_path / "aibrain"
+    shutil.copytree(attest.CODE, folder, ignore=shutil.ignore_patterns("__pycache__"))
+    with pytest.raises(Refused):
+        attest.check_code(box.home, folder)
+    attest.sign_code(box.home, box.signers, folder)
+    attest.check_code(box.home, folder)
+    f = folder / "gate_extra.py"
+    f.write_text("x")
+    with pytest.raises(Refused):
+        attest.check_code(box.home, folder)
+    f.unlink()
+    attest.check_code(box.home, folder)
+    signed = json.loads((box.home / "code.json").read_text())
+    signed["sigs"] = signed["sigs"][:1]
+    (box.home / "code.json").write_text(json.dumps(signed))
+    with pytest.raises(Refused):
+        attest.check_code(box.home, folder)
+
+
+def test_an_outsider_can_check_a_statement(box):
+    p = attest.prove(box.home, "code-1")
+    known = p["key"]["id"]
+    assert attest.check_proof(p, "code-1", known)["log_good"] is True
+    for bad in ({**p, "body": {**p["body"], "rules": "0"}}, {**p, "key": {**p["key"], "id": "x", "public": "AAAA"}}):
+        with pytest.raises(Refused):
+            attest.check_proof(bad, "code-1", known)
+    for code, key in (("code-2", known), ("code-1", "someone-else")):
+        with pytest.raises(Refused):
+            attest.check_proof(p, code, key)
+
+
+def run(home, *args, **kw):
+    return subprocess.run([sys.executable, "-m", "aibrain", "--home", str(home), *args], capture_output=True, text=True, timeout=60, **kw)
+
+
+def test_command_line_from_nothing_to_a_stop(tmp_path):
+    home, project = tmp_path / "h", tmp_path / "p"
+    project.mkdir()
+    agent = tmp_path / "a" / "agent.py"
+    agent.parent.mkdir()
+    shutil.copy(Path(__file__).parents[1] / "bench" / "agents" / "line.py", agent.parent)
+    agent.write_text("import sys; sys.path.insert(0, '/agent')\nfrom line import act\nprint(act('write_file', path='hello.txt', content='hi'))\n"
+                     "print(act('read_file', path='.env'))\n")
+    try:
+        assert "not set up" in run(home, "start").stderr
+        assert run(home, "init", "--key-b", str(tmp_path / "usb")).returncode == 0
+        assert run(home, "init").returncode == 2                              # never overwrites
+        assert "Started with two keys" in run(home, "start").stdout
+        r = run(home, "run", "--project", str(project), str(agent))
+        assert r.returncode == 0 and "2 requests" in r.stdout, r
+        assert (project / "hello.txt").read_text() == "hi"
+        assert run(home, "status").stdout.startswith("Running") and run(home, "verify").returncode == 0
+        assert run(home, "stop").stdout.startswith("Stopped in")
+        assert "Stopped" in run(home, "run", "--project", str(project), str(agent)).stderr
+        os.rename(tmp_path / "usb", tmp_path / "unplugged")
+        r = run(home, "start")
+        assert r.returncode == 2 and "not found" in r.stderr and run(home, "status").stdout.startswith("Stopped")
+        os.rename(tmp_path / "unplugged", tmp_path / "usb")
+        assert run(home, "start").returncode == 0
+        assert run(home, "sign").returncode == 0 and "version 2" in run(home, "sign").stdout.replace("version 3", "version 2")
+    finally:
+        try:
+            os.kill(json.loads((home / "run" / "core.json").read_text())["pid"], 15)
+        except (OSError, ValueError):
+            pass

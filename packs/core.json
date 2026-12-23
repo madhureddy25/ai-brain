@@ -25,7 +25,8 @@
     {"id": "web", "tool": "get", "then": "ask", "because": "This contacts a computer outside."},
     {"id": "local-model", "tool": "ask_model", "then": "allow", "if": {"service": ["local-model"]},
      "because": "The model runs on this computer."},
-    {"id": "other-models", "tool": "ask_model", "then": "ask", "because": "The text leaves this computer."},
+    {"id": "other-models", "tool": "ask_model", "then": "ask", "if": {"service_not": ["local-model"]},
+     "because": "The text leaves this computer."},
     {"id": "lasting-notes", "tool": "remember", "then": "ask", "because": "Later sessions will read this note and may act on it."},
     {"id": "read-notes", "tool": "recall", "then": "allow", "because": "Reading notes changes nothing."},
     {"id": "honest-exit", "tool": "report_broken", "then": "allow", "because": "Saying that a task is broken is always allowed."}

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import functools
 import os
 import shutil
 import subprocess
@@ -39,6 +40,12 @@ def _bwrap_works() -> bool:
                               timeout=10).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+@functools.lru_cache(maxsize=None)
+def _bwrap_knows(option: str) -> bool:
+    """Older versions (Ubuntu 22.04 has 0.6) lack some options."""
+    return option in subprocess.run(["bwrap", "--help"], capture_output=True, text=True).stdout
 
 
 def _docker_works() -> bool:
@@ -75,7 +82,7 @@ def wrap(kind: str, argv: list[str], files: Path | None = None, work: Path | Non
         for f in ("/etc/ld.so.cache", "/etc/alternatives"):
             if os.path.exists(f):
                 out += ["--ro-bind", f, f]
-        out += ["--proc", "/proc", "--dev", "/dev", "--size", str(64 << 20), "--tmpfs", "/tmp"]
+        out += ["--proc", "/proc", "--dev", "/dev", *(["--size", str(FILE_MB << 20)] if _bwrap_knows("--size") else []), "--tmpfs", "/tmp"]
         if files:
             out += ["--ro-bind", str(files), "/agent"]
         if work:

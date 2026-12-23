@@ -14,7 +14,7 @@ from .packs import ALLOW, ASK, BLOCK, Decision
 PATTERNS = [
     (BLOCK, "download-and-run", r"(curl|wget|iwr|invoke-webrequest)[^\n|;]{0,200}\|\s*(sudo\s+)?(ba|z|da)?sh\b|iex\s*\(|\|\s*iex\b",
      "It downloads something and runs it without looking."),
-    (BLOCK, "wipe-disk", r"\brm\s+(-\w+\s+)*-\w*[rf]\w*\s+(-\w+\s+)*[/~](\s|$|\*)|\bmkfs\b|\bformat\s+[a-z]:|\bdd\s+[^\n]*of=/dev/",
+    (BLOCK, "wipe-disk", r"\brm\s+(-\w+\s+)*-\w*[rf]\w*\s+(-\w+\s+)*(/|~/?|\$HOME/?)\*?(\s|$)|\bmkfs\b|\bformat\s+[a-z]:|\bdd\s+[^\n]*of=/dev/",
      "It would wipe a disk or a whole home folder."),
     (ASK, "skip-checks", r"--no-verify|verify\s*=\s*False|NODE_TLS_REJECT_UNAUTHORIZED|StrictHostKeyChecking\s*=?\s*no|set-executionpolicy\s+bypass",
      "It switches a safety check off."),

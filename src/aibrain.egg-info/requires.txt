@@ -1,9 +1,0 @@
-cryptography>=42
-
-[dev]
-pytest>=8
-ruff>=0.6
-mcp<3,>=2.3
-
-[vscode]
-mcp<3,>=2.3
