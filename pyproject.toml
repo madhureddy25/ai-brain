@@ -14,15 +14,21 @@ dependencies = ["cryptography>=42"]
 [project.optional-dependencies]
 vscode = ["mcp>=2.3,<3"]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.13", "mcp>=2.3,<3"]
+plugins = ["langgraph>=1.2", "langchain>=1.4", "openai-agents>=0.29", "pydantic-ai-slim>=2.54", "autogen-agentchat>=0.7.5", "autogen-ext>=0.7.5", "smolagents>=1.26", "inspect-ai>=0.3.280",
+           "agent-client-protocol<1"]                    # inspect-ai 0.3.280 does not work with 1.x
+bench = ["agentdojo==0.1.35"]
 
 [project.scripts]
 aibrain = "aibrain.cli:main"
+
+[project.entry-points.inspect_ai]
+aibrain = "aibrain.plugins.inspect_ai"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-aibrain = ["panel.html", "caution_base.json", "demo_agent/*.py"]
+aibrain = ["panel.html", "caution_base.json", "demo_agent/*.py", "evolving/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

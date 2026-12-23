@@ -6,6 +6,7 @@ import threading
 import time
 from importlib.util import find_spec
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -129,3 +130,62 @@ def test_tools_that_run_somewhere_else_are_not_accepted(box):
         guard_agent(agents.Agent(name="a", tools=[agents.WebSearchTool()]), g)
     with pytest.raises(ValueError, match="MCP"):
         guard_agent(agents.Agent(name="a", mcp_servers=[object()]), g)
+
+
+def test_inspect_asks_the_brain_before_each_tool(box, monkeypatch):
+    pytest.importorskip("inspect_ai")
+    import tiktoken
+    words = SimpleNamespace(encode=lambda s, **_: s.split(), encode_ordinary=str.split)     # Inspect counts words with a list that it would download
+    monkeypatch.setattr(tiktoken, "get_encoding", lambda _name: words)
+    monkeypatch.setattr(tiktoken, "encoding_for_model", lambda _name: words)
+    from inspect_ai import Task, eval
+    from inspect_ai.approval import ApprovalPolicy
+    from inspect_ai.dataset import Sample
+    from inspect_ai.model import ModelOutput, get_model
+    from inspect_ai.solver import generate, use_tools
+    from inspect_ai.tool import tool
+
+    from aibrain.plugins import inspect_ai as plug
+    done = []
+
+    @tool
+    def search_web():
+        async def execute(query: str) -> str:
+            """Searches the web.
+
+            Args:
+                query: what to look for
+            """
+            done.append(("search_web", query))
+            return "found"
+        return execute
+
+    @tool
+    def send_mail():
+        async def execute(to: str) -> str:
+            """Sends a mail.
+
+            Args:
+                to: the address
+            """
+            done.append(("send_mail", to))
+            return "sent"
+        return execute
+    g = plug.guard_for_tests = Guard(box.brain(cage="off"), "inspect")
+    try:
+        asked = people(g, [False, True])
+        calls = [("search_web", {"query": "x"}), ("send_mail", {"to": "no@example.org"}), ("send_mail", {"to": "yes@example.org"})]
+        model = get_model("mockllm/model", custom_outputs=[*[ModelOutput.for_tool_call("mockllm/model", n, a) for n, a in calls], ModelOutput.from_content("mockllm/model", "done")])
+        log = eval(Task(dataset=[Sample(input="work")], solver=[use_tools(search_web(), send_mail()), generate()]), model=model, display="none", log_dir=str(box.folder / "inspect"),
+                   approval=[ApprovalPolicy(plug.aibrain(look="search_web"), "*")])[0]
+        assert log.status == "success", log.error
+        assert done == [("search_web", "x"), ("send_mail", "yes@example.org")] and len(asked) == 2
+        assert "The person said no" in str(log.samples[0].messages)
+        box.stop()
+        time.sleep(0.2)
+        model = get_model("mockllm/model", custom_outputs=[ModelOutput.for_tool_call("mockllm/model", "search_web", {"query": "after"})] * 3, memoize=False)
+        eval(Task(dataset=[Sample(input="work")], solver=[use_tools(search_web()), generate()]), model=model, display="none", log_dir=str(box.folder / "inspect"),
+             approval=[ApprovalPolicy(plug.aibrain(look="search_web"), "*")])
+        assert ("search_web", "after") not in done
+    finally:
+        plug.guard_for_tests = None
