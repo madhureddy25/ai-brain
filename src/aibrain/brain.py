@@ -35,7 +35,7 @@ class Agent:
     finished: str | None = None                     # why its work is over
     moments: deque = field(default_factory=deque)   # times of its last actions
     unasked: int = 0                                # questions that were not passed on
-    end: Callable[[], None] = lambda: None
+    end: Callable[[], None] | None = None           # how to end its program; the VS Code assistant has none
     last_action: float = field(default_factory=time.monotonic)
 
 
@@ -94,7 +94,9 @@ class Brain:
         if mode == KILL:
             if hasattr(self, "host"):
                 self.host.cancel_network()
-            self._end_agents(f"stopped: {why}")
+            for a in list(self.agents.values()):            # programs die; an assistant's session is only blocked,
+                if a.end:                                   # so it can go on after a restart with two keys
+                    self.end_agent(a, f"stopped: {why}")
 
     def _lost_core(self, why: str) -> None:
         self.dead = why
@@ -109,14 +111,11 @@ class Brain:
         self.link.mode = KILL
         self.link.why = why
 
-    def _end_agents(self, why: str) -> None:
-        for a in list(self.agents.values()):
-            self.end_agent(a, why)
-
     def end_agent(self, a: Agent, why: str) -> None:
         if a.finished is None:
             a.finished = why
-        a.end()
+        if a.end:
+            a.end()
 
     def _stopped_text(self) -> str:
         return f"Stopped. Nothing was done. ({plain(self.link.why or self.dead or 'a person asked for it', 200)})"
@@ -307,7 +306,8 @@ class Brain:
         return AgentRun(self, argv, files, name)
 
     def close(self) -> None:
-        self._end_agents("the brain was closed")
+        for a in list(self.agents.values()):
+            self.end_agent(a, "the brain was closed")
         self.link.bye()
         self._starter.close()
 

@@ -92,6 +92,12 @@ def test_bridge_speaks_real_mcp(panel, mode):
             client.stop(box.home)
             r = await c.call_tool("write_file", {"path": "late.txt", "content": "hi"})
             assert r.is_error and "Stopped" in r.content[0].text
+            await anyio.sleep(0.4)                                      # long enough for every heartbeat
+            assert "Stopped" in (await c.call_tool("list_dir", {})).content[0].text
+            client.restart(box.home, box.signers)
+            await anyio.sleep(0.4)
+            r = await c.call_tool("write_file", {"path": "after.txt", "content": "hi"})
+            assert not r.is_error, "after a restart with two keys the same session goes on"
     anyio.run(talk)
     assert (box.project / "from_mcp.txt").read_text() == "hi" and not (box.project / "late.txt").exists()
 
