@@ -24,17 +24,24 @@ from pathlib import Path
 from .chainlog import ChainLog, LogProblem
 from .keys import Trust
 from .stopstate import FINISH, KILL, PAUSE, RUN, StopState
-from .util import IS_WIN, Refused, atomic_write, canon, home_dir, private_dir
+from .util import IS_WIN, Refused, atomic_write, canon, home_dir, patient, private_dir, read_json, take_lock
 
 DEAD_AFTER = 1.5            # seconds of silence before a brain counts as dead
 FULL_CHECK = 30.0           # seconds between two complete readings of the log
+LONG_LOG = 100_000          # lines; a restart puts a longer log away and goes on in a new file, so that every start stays quick
 WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions before forcing them
 MAX_LINE = 1_000_000
 
 
 # ------------------------------------------------------------------------------------------------ killing processes
 def _born(pid: int) -> str | None:
-    """Start time of a process, so that a recycled process number is never killed by mistake (Linux)."""
+    """Start time of a running process, so that a recycled process number is never killed by mistake."""
+    if IS_WIN:
+        try:
+            from .winjob import born
+            return born(pid)
+        except Exception:                           # cannot tell. "?" counts as alive, so it is killed, and named if it stays
+            return "?"
     try:
         with open(f"/proc/{pid}/stat", "rb") as fh:
             tail = fh.read().rsplit(b")", 1)[1].split()
@@ -44,18 +51,15 @@ def _born(pid: int) -> str | None:
 
 
 def describe_pid(pid: int, group: bool = False) -> dict:
-    return {"kind": "pid", "pid": pid, "born": _born(pid) if os.path.isdir("/proc/self") else "", "group": group}
+    return {"kind": "pid", "pid": pid, "born": _born(pid) if IS_WIN or os.path.isdir("/proc/self") else "", "group": group}
 
 
 def alive(target: dict) -> bool:
     if target["kind"] == "docker":
         return False                                # "docker kill" reports by itself
-    if os.path.isdir("/proc/self"):
+    if IS_WIN or os.path.isdir("/proc/self"):
         born = _born(target["pid"])
-        return born is not None and born == target["born"]
-    if IS_WIN:
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {target['pid']}", "/NH"], capture_output=True, text=True)
-        return str(target["pid"]) in out.stdout
+        return born is not None and (born == target["born"] or "?" in (born, target["born"]))
     try:
         os.kill(target["pid"], 0)
         return True
@@ -70,9 +74,10 @@ def kill(target: dict) -> None:
         if target["kind"] == "docker":
             subprocess.run(["docker", "kill", target["name"]], capture_output=True, timeout=10)
         elif IS_WIN:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(target["pid"])], capture_output=True, timeout=10)
+            if _born(target["pid"]) in (None, "?", target["born"]) or target["born"] == "?":     # also if it is gone: its children may live on
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(target["pid"])], capture_output=True, timeout=10)
         elif alive(target):
-            (os.killpg if target.get("group") else os.kill)(target["pid"], signal.SIGKILL)
+            (os.killpg if target.get("group") else os.kill)(target["pid"], signal.SIGKILL)     # type: ignore[attr-defined,unused-ignore]
     except (OSError, subprocess.SubprocessError):
         pass
 
@@ -112,8 +117,13 @@ class Core:
         elif last is None:
             self.why = "Never started. Two owners have to start it."
         elif last["kind"] == "stop" or self.latch.exists():
-            self.why = "It was stopped before and nobody has restarted it."
+            note = read_json(self.latch, {}) or {}
+            self.why = f"It was stopped before ({note.get('who') or 'a person'}: {note.get('why') or 'asked to stop'}) and nobody has restarted it."
             self.state.stop_id = last["data"].get("stop", "earlier-stop")
+            try:                                    # whoever put the stop file there may be waiting to hear that it worked
+                atomic_write(self.latch, canon({**note, "stop": self.state.stop_id, "left": []}))
+            except OSError:
+                pass
         else:
             try:
                 self.trust.check("restart", last["data"]["payload"], last["data"]["sigs"])
@@ -134,12 +144,20 @@ class Core:
                 threading.Thread(target=self._kill_all, daemon=True).start()
             return False
 
-    def _latch_on(self) -> bool:
+    def _latch_on(self, left: list[str] | None = None) -> bool:
+        """The stop file. `left`, once everything has been ended, tells whoever put the file there how it went."""
+        note = {"stop": self.state.stop_id, "who": self.who, "why": self.why, **({} if left is None else {"left": left})}
         try:
-            atomic_write(self.latch, canon({"stop": self.state.stop_id, "why": self.why}))
+            atomic_write(self.latch, canon(note))
             return True
         except OSError:
             return False
+
+    def _latch_off(self) -> None:
+        try:
+            patient(lambda: self.latch.unlink(missing_ok=True))
+        except OSError as e:
+            raise Refused(f"The file {self.latch} cannot be removed, so it stays stopped.") from e
 
     # ---------------------------------------------------------------- stopping
     def _flip(self, level: str, who: str, why: str) -> tuple[bool, int, bool]:
@@ -204,7 +222,7 @@ class Core:
                     kill(t)
         for th in slow:
             th.join()
-        still = [] if IS_WIN else self._wait_dead([t for _, t in targets], 1.0)
+        still = self._wait_dead([t for _, t in targets], 1.0)
         return [n for n, t in targets if t in still]
 
     def lost(self, b: BrainLink, why: str) -> None:
@@ -227,18 +245,36 @@ class Core:
             gap, self.tick = time.monotonic() - self.tick, time.monotonic()
             if gap <= DEAD_AFTER or not self.brains:
                 return False
-            self._flip(KILL, "stop service", f"The stop service itself stood still for {gap:.1f} s.")
+            self._flip(KILL, "stop service", f"The stop service itself stood still for {gap:.1f} s." +
+                       (" Maybe the computer was asleep." if gap > 60 else ""))
         threading.Thread(target=self._kill_all, daemon=True).start()
         return True
+
+    def stop_file(self) -> None:
+        """The second way to stop, without any connection: somebody put the file "STOPPED" there."""
+        with self.cv:
+            if self.state.mode == KILL or not self.latch.exists():
+                return
+            note = read_json(self.latch, {}) or {}
+            if self.state.mode != RUN and note.get("stop") == self.state.stop_id:
+                return                                      # our own file, from a pause that is still on
+        done = self.stop(KILL, str(note.get("who") or "the stop file")[:80], str(note.get("why") or "asked to stop")[:300])
+        with self.cv:
+            self._latch_on(done["still_alive"])
 
     def watch(self) -> None:
         while True:
             time.sleep(0.1)
-            if self.stood_still():
-                continue
-            for b in list(self.brains.values()):
-                if time.monotonic() - b.beat > DEAD_AFTER:
-                    self.lost(b, f"no heartbeat for {DEAD_AFTER} s")
+            try:
+                if self.stood_still():
+                    continue
+                self.stop_file()
+                for b in list(self.brains.values()):
+                    if time.monotonic() - b.beat > DEAD_AFTER:
+                        self.lost(b, f"no heartbeat for {DEAD_AFTER} s")
+            except Exception as e:                          # this watch must never end, and not knowing means stop
+                if self._flip(KILL, "stop service", f"The stop service had a problem ({type(e).__name__}: {e}).")[0]:
+                    threading.Thread(target=self._kill_all, daemon=True).start()
 
     def check_log(self) -> bool:
         """Read the whole log again and compare. Returns False, and stops everything, if somebody changed it."""
@@ -284,10 +320,17 @@ class Core:
             if self.state.permits:
                 raise Refused("An old action is still open.")
             aside = self.log.set_aside() if self.log.problem else None
+            if self.log.count > LONG_LOG:
+                try:
+                    self.log.go_on_in_a_new_file()
+                except OSError as e:
+                    raise Refused(f"The long log could not be put away ({e.strerror}), so it stays stopped. Try again.") from e
             data = {"epoch": self.state.epoch + 1, "payload": payload, "sigs": sigs, "keys": keys}
-            if not self._note("restart", data) or not self.state.restart(payload, True):
+            if not self._note("restart", data):
                 raise Refused("The restart could not be recorded, so it did not happen.")
-            self.latch.unlink(missing_ok=True)
+            self._latch_off()
+            if not self.state.restart(payload, True):
+                raise Refused("The restart did not happen.")
             self.why = self.who = ""
             self.cv.notify_all()
             return {"ok": True, "mode": RUN, "epoch": self.state.epoch, "old_log_kept_in": aside}
@@ -404,7 +447,7 @@ class Handler(socketserver.StreamRequestHandler):
         if op == "challenge":
             return {"ok": True, "payload": core.challenge()}
         if op == "restart":
-            return core.restart(m.get("payload"), m.get("sigs"))
+            return core.restart(m.get("payload") or {}, m.get("sigs") or [])
         raise Refused(f"unknown request {op!r}")
 
     def _pulse(self, core: Core, brain_id: str) -> None:
@@ -416,7 +459,7 @@ class Handler(socketserver.StreamRequestHandler):
                 if m is None:
                     break
                 link.beat = time.monotonic()
-                self._send({"ok": True, "mode": core.state.mode, "why": core.why})
+                self._send({"ok": True, "mode": core.state.mode, "why": core.why, "who": core.who})
         finally:
             if link and not link.gone and brain_id in core.brains:
                 time.sleep(0.05)                     # a normal goodbye arrives on the other connection first
@@ -430,28 +473,11 @@ class Server(socketserver.ThreadingTCPServer):
     request_queue_size = 256
 
 
-def _only_one(home: Path):
-    """Hold a lock for as long as this program lives, so that two stop services never share one log."""
-    fh = open(private_dir(home / "run") / "core.lock", "a+b")
-    try:
-        if IS_WIN:
-            import msvcrt
-            fh.seek(0)
-            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        fh.close()
-        return None
-    return fh
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="aibrain.core", description="AI Brain stop service")
     ap.add_argument("--home", default=None)
     home = home_dir(ap.parse_args(argv).home)
-    lock = _only_one(home)
+    lock = take_lock(private_dir(home / "run") / "core.lock")      # for as long as we live: two services must never share one log
     if lock is None:
         print("The stop service is already running.", file=sys.stderr)
         return 3
@@ -464,8 +490,7 @@ def main(argv=None) -> int:
         srv.core = core                              # type: ignore[attr-defined]
         threading.Thread(target=core.watch, daemon=True).start()
         threading.Thread(target=core.keep_checking_log, daemon=True).start()
-        atomic_write(home / "run" / "core.json", canon({"port": srv.server_address[1], "token": core.token,
-                                                        "pid": os.getpid()}))
+        atomic_write(home / "run" / "core.json", canon({"port": srv.server_address[1], "token": core.token, **describe_pid(os.getpid())}))
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda *_: threading.Thread(target=srv.shutdown).start())
         srv.serve_forever(poll_interval=0.1)

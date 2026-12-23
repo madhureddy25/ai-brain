@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .chainlog import verify
+from .chainlog import verify_all
 from .keys import Signer, Trust
 from .util import Refused, atomic_write, canon, now_iso, read_json, sha
 
@@ -51,8 +51,7 @@ def _statement_key(home: Path) -> Signer:
 
 def prove(home: Path, code: str, folder: Path = CODE) -> dict:
     """A signed statement for someone outside: which code, which rules and which log this brain has. No contents."""
-    n, head, problem, _ = verify(home / "logs" / "log.jsonl", Path((home / "second_copy.txt").read_text("utf-8")) / "heads.txt",
-                                 (home / "keys" / "log.key").read_bytes())
+    n, head, problem, _ = verify_all(home / "logs", Path((home / "second_copy.txt").read_text("utf-8").strip()), (home / "keys" / "log.key").read_bytes())
     s = _statement_key(home)
     signed = read_json(home / "packs" / "SIGNED.json", {}) or {}
     body = {"your_code": code, "time": now_iso(), "code": sha(canon(measure(folder))), "rules": sha(canon(signed.get("body", {}))),

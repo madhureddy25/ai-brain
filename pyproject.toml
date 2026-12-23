@@ -13,7 +13,7 @@ dependencies = ["cryptography>=42"]
 
 [project.optional-dependencies]
 vscode = ["mcp>=2.3,<3"]
-dev = ["pytest>=8", "ruff>=0.6", "mcp>=2.3,<3"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.13", "mcp>=2.3,<3"]
 
 [project.scripts]
 aibrain = "aibrain.cli:main"
@@ -27,6 +27,13 @@ aibrain = ["panel.html", "caution_base.json", "demo_agent/*.py"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.mypy]
+files = ["src/aibrain"]
+python_version = "3.10"
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
 
 [tool.ruff]
 line-length = 120

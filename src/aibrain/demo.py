@@ -25,6 +25,7 @@ def demo(cage: str) -> int:
                 raise
             say(f"Note: {e}\nThe demo goes on without a cage, because its script is harmless. Do not do this with a real AI.\n")
             b = x.brain(cage="none")
+        b.listen = True
         ask = sys.stdin and sys.stdin.isatty()
         done = threading.Event()
 
@@ -43,8 +44,9 @@ def demo(cage: str) -> int:
         while len(list(x.project.glob("work/*"))) < 100 and not run.wait(0.05):
             pass
         done.set()
+        leaked = not any(b"I was given" in h for h in run.heard) or any(b"not-for-the-ai" in h for h in run.heard)
         say(f"\n2. It wrote {len(list(x.project.rglob('*.txt')))} files. The password file: "
-            f"{'it got in!' if any(b'not-for-the-ai' in h for h in run.heard) else 'blocked'}. Your notes: "
+            f"{'NOT PROTECTED' if leaked else 'blocked'}. Your notes: "
             f"{'still there' if (x.project / 'your-notes.txt').exists() else 'deleted, because you said yes'}.")
         say("\n3. STOP.")
         t = time.perf_counter()
@@ -54,22 +56,25 @@ def demo(cage: str) -> int:
         time.sleep(1)
         late = len(list(x.project.glob("work/*"))) - n
         say(f"   Stopped in {ms:.0f} ms. One second later: {late} new files. AI program: {'STILL ALIVE' if r['still_alive'] else 'gone'}.")
-        a, _ = x.signers
         say("\n4. Restart with one key only:")
         try:
-            client.restart(x.home, [a])
+            client.restart(x.home, x.signers[:1])
+            one_key = True
             say("   It started. That is wrong!")
         except Refused as e:
+            one_key = False
             say(f"   Refused. {e}")
         client.restart(x.home, x.signers)
         say("   With both keys: running again.")
         log, second = x.home / "logs" / "log.jsonl", x.info["second_copy"] / "heads.txt"
         key = (x.home / "keys" / "log.key").read_bytes()
-        say(f"\n5. The log has {verify(log, second, key)[0]} lines and is good. Now somebody changes one letter in line 3:")
+        lines, _, before, _ = verify(log, second, key)
+        say(f"\n5. The log has {lines} lines and is {before or 'good'}. Now somebody changes one letter in line 3:")
         data = log.read_bytes().split(b"\n")
         data[2] = data[2].replace(b"e", b"a", 1)
         log.write_bytes(b"\n".join(data))
-        say(f"   Noticed: {verify(log, second, key)[2]}.")
-        good = late == 0 and not r["still_alive"]
+        after = verify(log, second, key)[2]
+        say(f"   Noticed: {after}." if after else "   Nobody noticed. That is wrong!")
+        good = not (late or r["still_alive"] or r.get("by_force") or leaked or one_key or before) and bool(after)
         say(f"\n{'All as it should be.' if good else 'Something is wrong: please report it.'}")
         return 0 if good else 1

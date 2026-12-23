@@ -9,14 +9,13 @@ import hashlib
 import hmac
 import json
 import os
-import shutil
 import time
 from pathlib import Path
 
-from .util import Refused, canon, now_iso, private_dir, sha
+from .util import Refused, canon, now_iso, patient, private_dir, sha
 
 FIRST = "0" * 64
-IMPORTANT = {"start", "stop", "restart", "problem", "tamper"}
+IMPORTANT = {"start", "stop", "restart", "problem", "goes-on", "tamper"}
 
 
 class LogProblem(Refused):
@@ -33,7 +32,8 @@ def _hash(rec: dict) -> str:
 
 def verify(log: Path, second: Path, key: bytes) -> tuple[int, str, str | None, list[dict]]:
     """Reads everything. Returns (records, last hash, problem or None, the run/stop records)."""
-    prev, count, turns = FIRST, 0, []
+    prev, count = FIRST, 0
+    turns: list[dict] = []
     try:
         lines = log.read_bytes().split(b"\n") if log.exists() else [b""]
         heads = second.read_text("ascii").split("\n") if second.exists() else [""]
@@ -59,6 +59,26 @@ def verify(log: Path, second: Path, key: bytes) -> tuple[int, str, str | None, l
     if len(heads) > len(lines):
         return count, prev, f"{len(heads) - len(lines)} line(s) are missing at the end", turns
     return count, prev, None, turns
+
+
+def verify_all(folder: Path, second_folder: Path, key: bytes) -> tuple[int, str, str | None, int]:
+    """The current file and every older part it goes back to. Returns (records, last hash, problem or None, files)."""
+    name, total, files, last, want = "", 0, 0, "", None
+    while True:
+        log = folder / name / "log.jsonl"
+        if name and not log.exists():
+            return total, last, f"the older part {name} is gone", files
+        n, head, problem, _ = verify(log, second_folder / name / "heads.txt", key)
+        if problem or want not in (None, (n, head)):
+            return total + n, last or head, f"{f'in the older part {name}: ' if name else ''}{problem or 'lines are missing at its end'}", files + 1
+        total, files, last = total + n, files + 1, last or head
+        with open(log, "rb") as fh:
+            first = json.loads(fh.readline() or b"{}")
+        if first.get("kind") != "goes-on":
+            return total, last, None, files
+        name, want = str(first["data"]["from"]), (first["data"]["lines"], first["data"]["head"])
+        if Path(name).name != name:
+            return total, last, "an older part has an odd name", files
 
 
 class ChainLog:
@@ -103,7 +123,7 @@ class ChainLog:
         try:
             if [self._look(p) for p in (self.path, self.second)] != self._seen or not self._last_line_is_ours():
                 raise LogProblem("the log was changed by something else")
-            rec = {"n": self.count + 1, "t": now_iso(), "kind": kind, "data": data, "prev": self.head}
+            rec: dict = {"n": self.count + 1, "t": now_iso(), "kind": kind, "data": data, "prev": self.head}
             rec["hash"] = _hash(rec)
             parts = (canon(rec) + b"\n", f"{rec['n']} {rec['hash']} {_mac(self.key, rec['n'], rec['hash'])}\n".encode())
             for i, (fd, part) in enumerate(zip(self._fds, parts, strict=True)):
@@ -147,17 +167,29 @@ class ChainLog:
             return True
         return False
 
-    def set_aside(self) -> str:
-        """Keep the damaged files as evidence and start a new log that says so."""
+    def _put_away(self, word: str) -> str:
         self.close()
-        name = time.strftime("broken-%Y%m%d-%H%M%S") + f"-{time.perf_counter_ns() % 1000000:06d}"
+        name = time.strftime(f"{word}-%Y%m%d-%H%M%S") + f"-{time.perf_counter_ns() % 1000000:06d}"
         for p in (self.path, self.second):
             if p.exists():
-                shutil.move(str(p), str(private_dir(p.parent / name) / p.name))
-        old, self.problem = self.problem, None
+                to = private_dir(p.parent / name) / p.name
+                patient(lambda p=p, to=to: os.replace(p, to))
         self.count, self.head = 0, FIRST
         self._attach()
+        return name
+
+    def set_aside(self) -> str:
+        """Keep the damaged files as evidence and start a new log that says so."""
+        name = self._put_away("broken")
+        old, self.problem = self.problem, None
         self.add("problem", {"what": old, "kept_in": name})
+        return name
+
+    def go_on_in_a_new_file(self) -> str:
+        """Every start reads the whole file, so a very long one is put away. The new first line names its last hash."""
+        lines, head = self.count, self.head
+        name = self._put_away("until")
+        self.add("goes-on", {"from": name, "lines": lines, "head": head})
         return name
 
     def close(self) -> None:

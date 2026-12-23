@@ -1,6 +1,8 @@
 import json
 import random
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -189,3 +191,46 @@ def test_more_packs_never_make_anything_softer(signed):
                                            ("a\nb.key", "**/*.key", True), ("a.key.txt", "**/*.key", False)])
 def test_path_patterns(path, rule, hit):
     assert path_matches(path, [rule]) == hit
+
+
+def test_a_long_log_goes_on_in_a_new_file_and_still_checks_out(tmp_path):
+    from aibrain.chainlog import verify_all
+    key, folders = b"k" * 32, (tmp_path / "a", tmp_path / "b")
+    lg = ChainLog(*folders, key)
+    lg.open()
+    for part in range(3):
+        for i in range(5):
+            lg.add("act", {"part": part, "i": i})
+        lg.go_on_in_a_new_file()
+    lg.add("act", {"part": 3})
+    n, _, bad, files = verify_all(*folders, key)
+    assert (n, bad, files) == (3 * 5 + 3 + 1, None, 4)
+    old = sorted(p for p in folders[0].glob("*/log.jsonl"))[0]
+    good = old.read_bytes()
+    old.write_bytes(good.replace(b'"i":3', b'"i":4'))
+    assert "changed" in verify_all(*folders, key)[2]
+    old.write_bytes(good)
+    second = folders[1] / old.parent.name / "heads.txt"
+    lines, heads = good.splitlines(keepends=True), second.read_bytes().splitlines(keepends=True)
+    old.write_bytes(b"".join(lines[:-1]))                                   # both copies of an old part shortened together
+    second.write_bytes(b"".join(heads[:-1]))
+    assert verify_all(*folders, key)[2] is not None
+    old.unlink()
+    assert verify_all(*folders, key)[2] is not None
+
+
+def test_a_restart_begins_a_new_file_when_the_log_is_long(box, monkeypatch):
+    from aibrain import core
+    from aibrain.keys import Trust as T
+    box.stop()
+    box.end_core()
+    monkeypatch.setattr(core, "LONG_LOG", 3)
+    c = core.Core(box.home)
+    assert c.state.mode == "kill" and c.log.count >= 3
+    paper = c.challenge()
+    c.restart(paper, [s.sign("restart", paper) for s in box.signers])
+    assert c.state.mode == "run" and c.log.count == 2 and T.load(box.home)
+    c.log.close()
+    assert box.start()["mode"] == "run"                                     # the new, short log is enough to know the state
+    r = subprocess.run([sys.executable, "-m", "aibrain", "--home", str(box.home), "verify"], capture_output=True, text=True)
+    assert r.returncode == 0 and "2 files" in r.stdout, r

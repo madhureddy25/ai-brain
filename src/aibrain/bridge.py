@@ -23,7 +23,7 @@ HOW = ("These tools go through the AI Brain. Some actions are blocked and some w
 
 
 def schema(tool: str) -> dict:
-    props = {}
+    props: dict[str, dict] = {}
     for name, (kind, _req, most) in TOOLS[tool].args.items():
         props[name] = {"type": JSON_KIND[kind]}
         if kind is list:

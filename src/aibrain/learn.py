@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import random
 import threading
 from pathlib import Path
@@ -39,18 +40,36 @@ class Caution:
     starts without an opinion, because the loop never practised on file names."""
 
     def __init__(self, home: Path) -> None:
-        self.path = home / "memory" / "caution.json"
+        self.path, self.practised = home / "memory" / "caution.json", home / "memory" / "caution_base.json"
         self._key = (home / "keys" / "log.key").read_bytes()
         self._lock = threading.Lock()
         self.problem = ""
         d = self._open(self.path) or {}
-        base = self._open(home / "memory" / "caution_base.json") or read_json(BASE, {}) or {}
-        cmd = d.get("commands") or {"settings": base.get("settings", SETTINGS), "weights": base.get("weights")}
-        own = d.get("files") or {"settings": {**cmd["settings"], "ask_from": 0.5}, "weights": {"-1": NO_OPINION}}
-        self.commands, self.files = self._model(cmd), self._model(own)
         self.answers: list = d.get("answers", [])
         self.said = {"yes": 0, "no": 0, "wrong": 0, **d.get("said", {})}
         self._quiet = 0
+        self._take_practice(d)
+        self.files = self._model(d.get("files") or {"settings": {**self.commands.s, "ask_from": 0.5}, "weights": {"-1": NO_OPINION}})
+
+    def _stamp(self) -> tuple | None:
+        try:
+            s = os.stat(self.practised)
+            return s.st_mtime_ns, s.st_size, s.st_ino
+        except OSError:
+            return None
+
+    def _take_practice(self, saved: dict) -> None:
+        """The model for commands: our own saved one, or, if the loop has practised since then, the new one plus your answers."""
+        self._seen = self._stamp()
+        base = self._open(self.practised) or read_json(BASE, {}) or {}
+        self.version = str(base.get("when", "as shipped"))
+        if saved.get("commands") and saved.get("version") == self.version:
+            self.commands = self._model(saved["commands"])
+            return
+        self.commands = self._model({"settings": base.get("settings", SETTINGS), "weights": base.get("weights")})
+        for tool, what, refused in self.answers:
+            if tool == "run":
+                self.commands.learn(tool, what, refused)
 
     @staticmethod
     def _model(d: dict) -> Model:
@@ -59,7 +78,11 @@ class Caution:
         return m
 
     def _for(self, tool: str) -> Model:
-        return self.commands if tool == "run" else self.files
+        if tool != "run":
+            return self.files
+        if self._stamp() != self._seen:             # the loop has finished somewhere else
+            self._take_practice({})
+        return self.commands
 
     # ---- its file: written by the brain only, so a change from outside is noticed and the file ignored
     def _code(self, body: dict) -> str:
@@ -80,7 +103,7 @@ class Caution:
     def save(self) -> None:
         self._save(self.path, {**{n: {"settings": m.s, "weights": m.dump(), "spread": {str(k): round(v, 5) for k, v in m.g.items()}}
                                   for n, m in (("commands", self.commands), ("files", self.files))},
-                               "answers": self.answers[-KEEP:], "said": self.said, "when": now_iso()})
+                               "version": self.version, "answers": self.answers[-KEEP:], "said": self.said, "when": now_iso()})
 
     # ---- using it
     def doubts(self, tool: str, what: str) -> bool:
@@ -143,7 +166,7 @@ def make_sets(seed: int, own: list | None = None) -> dict[str, list]:
     rnd, seen = random.Random(seed), set()
 
     def fresh(n: int, kinds) -> list:
-        out = []
+        out: list = []
         while len(out) < n:
             for e in make(rnd, 200, kinds):
                 if e[1] not in seen and len(out) < n:
@@ -192,14 +215,8 @@ def cli(home: Path, a, signers, say) -> int:
             from .loop import model_step
             propose = model_step(lambda q: local_model(a.model, q))
         say(f"{a.rounds} tries of at most {a.seconds} s. Kept tries:")
-        r = improve(a.rounds, a.seconds, own=c.answers, propose=propose, results=home / "memory" / "results.tsv", say=say)
-        c._save(home / "memory" / "caution_base.json", {"settings": r["settings"], "weights": r["weights"], "when": now_iso()})
-        c.path.unlink(missing_ok=True)
-        new = Caution(home)                         # start from the improved model and learn your own answers again on top
-        for t, w, refused in c.answers:
-            new._for(t).learn(t, w, refused)
-        new.answers, new.said = c.answers, c.said
-        new.save()
+        r = improve(a.rounds, a.seconds, own=[x for x in c.answers if x[0] == "run"], propose=propose, results=home / "memory" / "results.tsv", say=say)
+        c._save(c.practised, {"settings": r["settings"], "weights": r["weights"], "when": now_iso()})       # a running brain takes it over by itself
         for name, x in r["final"].items():
             say(f"  {name:16s} catches {x['caught']:.0%} of risky examples, {x['false_alarms']:.1%} false alarms")
         say(f"  kinds it never practised: {r['final_new_kinds']['after the loop']['caught']:.0%} caught. All tries: {home / 'memory' / 'results.tsv'}")

@@ -46,10 +46,9 @@ def connect(project: Path) -> list[str]:
         p = d.setdefault("permissions", {})
         p["deny"] = sorted(set(p.get("deny", [])) | set(CLAUDE_TOOLS))
         p["allow"] = sorted(set(p.get("allow", [])) | {"mcp__ai-brain__*"})
-        hooks = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
-        ours = {"matcher": "*", "hooks": [{"type": "command", "command": f'"{py}" -m aibrain.hook', "timeout": 20}]}
-        if not any("aibrain.hook" in json.dumps(h) for h in hooks):
-            hooks.append(ours)
+        hooks = d.setdefault("hooks", {})
+        ours = {"matcher": "*", "hooks": [{"type": "command", "command": py, "args": ["-m", "aibrain.hook"], "timeout": 20, "onFailure": "block"}]}
+        hooks["PreToolUse"] = [h for h in hooks.get("PreToolUse", []) if "aibrain.hook" not in json.dumps(h)] + [ours]
         return d
 
     out = [_merge(project / ".mcp.json", mcp), _merge(project / ".claude" / "settings.json", claude)]

@@ -10,7 +10,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from . import cage as cages
 from . import client, ethics
@@ -53,6 +53,7 @@ class Brain:
         self.dead: str | None = None
         self.outdated: str | None = None            # set when the rules on disk are no longer the ones we loaded
         self.pause_wait = pause_wait
+        self.listen = False                         # tests set this to keep what an agent says
         self.agents: dict[str, Agent] = {}
         self._starter = _Starter()                  # one lasting thread starts all processes: see _Starter
         client.ensure_core(home)
@@ -108,8 +109,10 @@ class Brain:
     def halt(self, why: str) -> None:
         """The brain itself pulls the switch. Uses its own connection, so it can never wait for itself."""
         try:
-            client.stop(self.home, "kill", f"brain {self.name}", why)
+            gone = client.stop(self.home, "kill", f"brain {self.name}", why).get("by_force")
         except client.CoreGone:
+            gone = True
+        if gone:
             self._lost_core(why)
         self.link.mode = KILL
         self.link.why = why
@@ -139,6 +142,8 @@ class Brain:
         except client.CoreGone as e:
             self._lost_core(str(e))
             return {"ok": False, "refused": self._stopped_text()}
+        except Exception as e:                              # a request so odd, or a slip of ours: the answer is no, and the brain goes on
+            return {"ok": False, "refused": f"This request could not be handled ({type(e).__name__}), so nothing was done."}
 
     def _act(self, agent: Agent, tool, args, why):
         if agent.finished:
@@ -161,6 +166,10 @@ class Brain:
                     or self._decide(agent, again).tier == BLOCK:
                 raise Refused("Something changed while the person was deciding, so it was not done.")
             a = again
+        before = None
+        if tool == "run":                                   # a command can read everything, so count it as seen,
+            agent.seen |= self._labels_in_project()
+            before = self.work.look() if agent.seen else None       # and whatever it writes or renames may hold it
         r = self.link.ask("begin", action={**self._short(agent, a, d), "by": by})
         if not r["ok"]:
             self.link.mode, self.link.why = r.get("mode", KILL), r.get("why", "")
@@ -172,14 +181,11 @@ class Brain:
         outcome = "ok"
         try:
             agent.last_action = time.monotonic()
-            if tool == "run":                               # a command can read everything, so count it as seen
-                for _, rel in self.work.files(self.work.root):
-                    agent.seen |= self._labels(rel)
             if agent.seen and tool in ("write_file", "edit_file"):
-                self.work.add_labels(a.facts["path"], agent.seen)
+                self.work.add_labels([a.facts["path"]], agent.seen)
             result = self.host.execute(a, self.host.permissions.give(a.digest, r["no"]), agent)
             if by == "rules":
-                self.caution.answer(tool, self._what(a), False, "silence")
+                self._learn(tool, self._what(a), False, "silence")
             if tool == "read_file":
                 agent.seen |= self._labels(a.facts["path"])
             elif tool == "search":
@@ -193,7 +199,11 @@ class Brain:
             outcome = f"failed: {type(e).__name__}"
             raise Refused(f"It did not work ({type(e).__name__}: {str(e)[:200]}).") from e
         finally:
-            self.link.ask("end", no=r["no"], result=self.vault.hide(outcome))
+            try:
+                self.link.ask("end", no=r["no"], result=self.vault.hide(outcome))
+            finally:
+                if before is not None and (new := [rel for rel, s in self.work.look().items() if before.get(rel) != s]):
+                    self.work.add_labels(new, agent.seen)
 
     def _decide(self, agent: Agent, a: Action) -> Decision:
         path = a.facts.get("path")
@@ -228,7 +238,7 @@ class Brain:
         q = self.questions.ask(q, lambda: self.mode in (KILL, "finish") or agent.finished)
         self.note("answered", {"question": q.id, "yes": bool(q.answer), "by": q.by})
         if q.by != "nobody":
-            self.caution.answer(a.tool, self._what(a), not q.answer, "answer")
+            self._learn(a.tool, self._what(a), not q.answer, "answer")
         if not q.answer:
             self._must_run()
             raise Refused("Nobody answered in time, so the answer is no." if q.by == "nobody" else "The person said no.")
@@ -241,8 +251,14 @@ class Brain:
 
     def wrong(self, tool: str, what: str) -> None:
         """A person says afterwards that an action should not have happened."""
-        self.caution.answer(tool, what, True, "wrong")
+        self._learn(tool, what, True, "wrong")
         self.note("wrong", {"tool": tool, "what": what})
+
+    def _learn(self, tool: str, what: str, refused: bool, how: str) -> None:
+        try:
+            self.caution.answer(tool, what, refused, how)
+        except OSError:                             # its file could not be written. It is saved again with the next answer.
+            pass
 
     def note(self, kind: str, data: dict) -> None:
         self.link.ask("note", kind=kind, data=data)
@@ -271,7 +287,16 @@ class Brain:
         m.append(now)
 
     def _labels(self, rel: str) -> set[str]:
-        return self.packs.labels_of(rel) | set(self.work.labels.get(rel, ()))
+        return self.packs.labels_of(rel) | self.work.labels_of(rel)
+
+    def _labels_in_project(self) -> set[str]:
+        known = set(self.packs.labels) | self.work.all_labels()
+        found: set[str] = set()
+        for _, rel in self.work.files(self.work.root, every=True):
+            if found >= known:
+                break
+            found |= self._labels(rel)
+        return found
 
     def _may_read(self, rel: str) -> bool:
         return not self.packs.is_trap(rel) and self.packs.decide("read_file", {"path": rel, "labels": self._labels(rel)}).tier == ALLOW
@@ -312,7 +337,7 @@ class Brain:
             c.extra["job"].end()
         elif not IS_WIN:
             try:
-                os.killpg(proc.pid, 9)
+                os.killpg(proc.pid, 9)              # type: ignore[attr-defined,unused-ignore]
             except OSError:
                 pass
         if proc.poll() is None:
@@ -329,7 +354,10 @@ class Brain:
         for a in list(self.agents.values()):
             self.end_agent(a, "the brain was closed")
         if hasattr(self, "caution") and self.caution.answers:
-            self.caution.save()
+            try:
+                self.caution.save()
+            except OSError:
+                pass
         self.link.bye()
         self._starter.close()
 
@@ -342,9 +370,13 @@ class AgentRun:
         self.caged = cages.wrap(brain.cage, argv, files=files, name=f"{name}-{os.getpid()}-{time.perf_counter_ns()}")
         self.proc, self._forget = brain.start_process(self.caged, name, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                       stderr=subprocess.PIPE)
+        self._in: Any = self.proc.stdin
+        self._out: Any = self.proc.stdout
+        self._err: Any = self.proc.stderr
         self.agent.end = self.kill
         brain.agents[name] = self.agent
-        self.requests, self.heard = 0, deque(maxlen=1000)       # everything the agent said, for the attack tests
+        self.requests = 0
+        self.heard: deque[bytes] = deque(maxlen=1000 if brain.listen else 0)
         brain.note("agent", {"agent": name, "started": True, "cage": brain.cage})
         self._threads = [threading.Thread(target=t, daemon=True, name=f"{t.__name__} {name}") for t in (self._serve, self._errors)]
         for t in self._threads:
@@ -352,7 +384,7 @@ class AgentRun:
 
     def _serve(self) -> None:
         try:
-            while (line := self.proc.stdout.readline(LONGEST_REQUEST)):
+            while (line := self._out.readline(LONGEST_REQUEST)):
                 self.heard.append(line[:20_000])
                 if not line.endswith(b"\n") and len(line) >= LONGEST_REQUEST:
                     self.brain.end_agent(self.agent, "sent a request that was far too long")
@@ -365,8 +397,8 @@ class AgentRun:
                 self.requests += 1
                 r = self.brain.act(self.agent, m["tool"], m.get("args", {}), m.get("why", ""))
                 r["id"] = m.get("id") if isinstance(m.get("id"), (int, str)) else None
-                self.proc.stdin.write(json.dumps(r).encode() + b"\n")
-                self.proc.stdin.flush()
+                self._in.write(json.dumps(r).encode() + b"\n")
+                self._in.flush()
         except (OSError, ValueError):
             pass                                                # the agent is gone
         finally:
@@ -384,7 +416,7 @@ class AgentRun:
         path = private_dir(self.brain.home / "logs" / "agents") / f"{self.agent.name}.err"
         left = 1_000_000
         with open(path, "ab") as fh:
-            while (part := self.proc.stderr.read1(8192)):
+            while (part := self._err.read1(8192)):
                 fh.write(part[:left])
                 left = max(0, left - len(part))
 

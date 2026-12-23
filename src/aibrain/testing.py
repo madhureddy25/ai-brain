@@ -25,7 +25,7 @@ def test_cage() -> str:
         return "none"
 
 
-test_cage.__test__ = False                          # it is a helper, not a test
+test_cage.__test__ = False                          # type: ignore[attr-defined]     # it is a helper, not a test
 
 
 class Box:

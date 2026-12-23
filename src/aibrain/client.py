@@ -10,9 +10,12 @@ import threading
 import time
 from pathlib import Path
 
-from .core import DEAD_AFTER, describe_pid
+from .core import DEAD_AFTER, alive, describe_pid, kill
 from .keys import Signer
-from .util import IS_WIN, Refused, canon, private_dir, read_json
+from .util import IS_WIN, Refused, atomic_write, canon, drop_lock, private_dir, read_json, take_lock
+
+HELLO = 3.0                 # a healthy stop service answers the first word at once
+ANSWER = {"kill": 15.0, "finish": 45.0, "pause": 45.0}      # and carries out a stop within this many seconds
 
 
 class CoreGone(Exception):
@@ -26,11 +29,11 @@ class Link:
             raise CoreGone("The stop service is not running. Start it with: aibrain serve")
         self._lock = threading.Lock()
         try:
-            self._sock = socket.create_connection(("127.0.0.1", info["port"]), timeout=3)
+            self._sock = socket.create_connection(("127.0.0.1", info["port"]), timeout=HELLO)
             self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self._sock.settimeout(timeout)
             self._file = self._sock.makefile("rb")
             self.welcome = self._ask({"token": info["token"], "role": role, **hello})
+            self._sock.settimeout(timeout)
         except (OSError, KeyError, ValueError) as e:
             raise CoreGone(f"The stop service does not answer ({type(e).__name__}).") from e
         if not self.welcome.get("ok"):
@@ -64,7 +67,7 @@ class BrainSide(Link):
 
     def __init__(self, home: Path, name: str, on_mode, on_dead, own_process: bool = True) -> None:
         super().__init__(home, "brain", timeout=2 * DEAD_AFTER, name=name, proc=describe_pid(os.getpid()) if own_process else None)
-        self.mode, self.why = self.welcome["mode"], ""
+        self.mode, self.why, self.who = self.welcome["mode"], "", ""
         self._on_mode, self._on_dead, self._over = on_mode, on_dead, False
         self._home = home
         self._thread = threading.Thread(target=self._beat, daemon=True, name="heartbeat")
@@ -85,7 +88,7 @@ class BrainSide(Link):
                         raise OSError("closed")
                     m = json.loads(line)
                     if m["mode"] != self.mode:
-                        self.mode, self.why = m["mode"], m["why"]
+                        self.mode, self.why, self.who = m["mode"], m["why"], m["who"]
                         self._on_mode(self.mode, self.why)
                     time.sleep(0.1)
         except (OSError, ValueError, KeyError) as e:
@@ -103,25 +106,45 @@ class BrainSide(Link):
 
 
 # ------------------------------------------------------------------------------------------------ for people
+def _service(home: Path) -> dict | None:
+    """The process of the stop service, if one is running."""
+    t = read_json(home / "run" / "core.json")
+    return t if isinstance(t, dict) and {"kind", "pid", "born"} <= set(t) and alive(t) else None
+
+
+def _start_core(home: Path) -> subprocess.Popen:
+    flags: dict = {"creationflags": 0x00000200 | 0x08000000} if IS_WIN else {"start_new_session": True}
+    with open(home / "run" / "core.err", "wb") as err:
+        return subprocess.Popen([sys.executable, "-m", "aibrain.core", "--home", str(home)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=err, cwd=str(home), **flags)
+
+
 def ensure_core(home: Path, wait: float = 15.0) -> dict:
     """Start the stop service if it is not running yet."""
+    for _ in range(2):                                       # twice, because a new address may just have been written
+        try:
+            return once(home, "status")
+        except CoreGone as e:
+            problem = e
+        if not _service(home):
+            break
+    else:
+        raise Refused(f"{problem} It is there, but it hangs. End it with: aibrain stop. Then start again.")
     try:
-        return once(home, "status")
-    except CoreGone:
+        wait += (home / "logs" / "log.jsonl").stat().st_size / 5e6      # it reads the whole log first
+    except OSError:
         pass
     private_dir(home / "run")
-    (home / "run" / "core.json").unlink(missing_ok=True)     # an old address would only cost time
-    err = open(home / "run" / "core.err", "wb")
-    flags = {"creationflags": 0x00000200 | 0x08000000} if IS_WIN else {"start_new_session": True}
-    p = subprocess.Popen([sys.executable, "-m", "aibrain.core", "--home", str(home)], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=err, cwd=str(home), **flags)
-    end = time.monotonic() + wait
+    p, began, end = _start_core(home), time.monotonic(), time.monotonic() + wait
     while time.monotonic() < end:
         time.sleep(0.02)
-        if p.poll() not in (None, 3):                        # 3: someone else started it at the same moment
+        code = p.poll()
+        if code == 3 and time.monotonic() - began > 1:       # 3: another one held the lock at that moment. Still nobody there?
+            p, began = _start_core(home), time.monotonic()
+        elif code not in (None, 3):
             text = (home / "run" / "core.err").read_text("utf-8", "replace").strip()
             raise Refused(text or "The stop service cannot start.")
-        if (home / "run" / "core.json").exists():
+        if _service(home):                                   # the address file may still be the one of an earlier service
             try:
                 return once(home, "status")
             except CoreGone:
@@ -129,8 +152,8 @@ def ensure_core(home: Path, wait: float = 15.0) -> dict:
     raise Refused("The stop service did not start in time.")
 
 
-def once(home: Path, op: str, **kw) -> dict:
-    link = Link(home)
+def once(home: Path, op: str, limit: float = 20.0, **kw) -> dict:
+    link = Link(home, timeout=limit)
     try:
         return link.ask(op, **kw)
     finally:
@@ -138,7 +161,40 @@ def once(home: Path, op: str, **kw) -> dict:
 
 
 def stop(home: Path, level: str = "kill", who: str = "a person", why: str = "asked to stop") -> dict:
-    return once(home, "stop", level=level, who=who, why=why)
+    """Three ways, one after the other: ask the stop service; put the stop file there; end a service that hangs."""
+    t0 = time.perf_counter()
+    try:
+        return once(home, "stop", ANSWER[level], level=level, who=who, why=why)
+    except CoreGone:
+        if not (home / "trust.json").exists():
+            raise
+    out = {"ok": True, "mode": "kill", "changed": True, "open_at_stop": 0, "forced": 0, **_stop_by_force(home, who, why)}
+    return {**out, "ms": round(1000 * (time.perf_counter() - t0), 3)}
+
+
+def _stop_by_force(home: Path, who: str, why: str) -> dict:
+    latch, saved = private_dir(home / "state") / "STOPPED", True
+    try:
+        atomic_write(latch, canon({"who": who, "why": why}))            # it holds: no service starts as "running" while this is there
+    except OSError:
+        saved = False
+    if hung := _service(home):
+        kill(hung)                                                      # the brains notice at once and end their AIs
+        end = time.monotonic() + 2
+        while alive(hung) and time.monotonic() < end:
+            time.sleep(0.01)
+        return {"by_force": "The stop service did not answer, so it was ended. That ends every AI.", "saved": saved,
+                "still_alive": ["the stop service"] if alive(hung) else []}
+    end = time.monotonic() + 3
+    while (lock := take_lock(private_dir(home / "run") / "core.lock")) is None:      # it runs, but nobody knows its address
+        note = read_json(latch, {}) or {}
+        if saved and "left" in note:                                    # it has seen the file, ended everything and said so
+            return {"by_force": "The stop service could not be reached, but it saw the stop file and stopped.", "saved": True, "still_alive": note["left"]}
+        if time.monotonic() > end:
+            return {"by_force": "A stop service is running that cannot be reached.", "saved": saved, "still_alive": ["the stop service and its AIs"]}
+        time.sleep(0.02)
+    drop_lock(lock)
+    return {"by_force": "The stop service was not running. Without it, no AI can act.", "saved": saved, "still_alive": []}
 
 
 def restart(home: Path, signers: list[Signer]) -> dict:

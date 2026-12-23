@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -11,31 +12,39 @@ from .packs import pack_files, sign_packs
 from .util import IS_WIN, Refused, atomic_write, canon, private_dir
 
 
-def install_packs(home: Path, source: Path, signers: list[Signer], regions: list[str] | None = None) -> dict:
-    """Copies the rule packs into the brain's own folder and signs them there. The copy in the project has no power."""
+def install_packs(home: Path, source: Path, signers: list[Signer], regions: list[str] | None = None, drop: list[str] | None = None) -> dict:
+    """Copies the rule packs into the brain's own folder and signs them there. The copy in the project has no power.
+
+    The packs of a region that was chosen earlier stay in force until somebody drops them by name."""
     folder = private_dir(home / "packs")
     files = pack_files(Path(source))
-    extra = {p.stem: p for p in pack_files(Path(source) / "regions")}
-    for r in regions or []:
-        if r not in extra:
-            raise Refused(f"There is no pack for {r!r}. There is: {', '.join(extra) or 'none'}.")
-        files.append(extra[r])
     if not files:
         raise Refused(f"There are no rule packs in {source}.")
-    for old in pack_files(folder):
-        if old.name not in {p.name for p in files}:
-            old.unlink()
+    extra, installed = {p.stem: p for p in pack_files(Path(source) / "regions")}, pack_files(folder)
+    for r in [*(regions or []), *(drop or [])]:
+        if r not in extra:
+            raise Refused(f"There is no pack for {r!r}. There is: {', '.join(extra) or 'none'}.")
+    wanted = (set(regions or []) | {p.stem for p in installed if p.stem in extra}) - set(drop or [])
+    files += [extra[r] for r in sorted(wanted)]
+    gone = [p for p in installed if p.name not in {f.name for f in files}]
+    for old in gone:
+        old.unlink()
     for p in files:
         atomic_write(folder / p.name, p.read_bytes())
-    return sign_packs(folder, signers)
+    return {**sign_packs(folder, signers), "dropped": [p.stem for p in gone]}
 
 
 def stop_button(home: Path) -> Path:
-    """A file to double-click. It names this very Python, so it works even where "python" is not on the path."""
+    """A file to double-click. First it puts the stop file there, which needs no Python and works within a tenth of a second.
+    Then it asks what happened. It names this very Python, so that works even where "python" is not on the path."""
+    note = '{"who":"the stop button","why":"double-clicked"}'
     if IS_WIN:
-        path, text = home / "STOP.bat", f'@echo off\r\n"{sys.executable}" -m aibrain --home "{home}" stop --why "STOP.bat"\r\npause\r\n'
+        py, where = (str(x).replace("%", "%%") for x in (sys.executable, home))         # in a .bat file, % starts a variable
+        path, text = home / "STOP.bat", (f'@echo off\r\nchcp 65001 >nul\r\n>"{where}\\state\\STOPPED" echo {note}\r\n'
+                                                f'"{py}" -m aibrain --home "{where}" stop --why "STOP.bat"\r\npause\r\n')
     else:
-        path, text = home / "stop.sh", f'#!/bin/sh\nexec "{sys.executable}" -m aibrain --home "{home}" stop --why "stop.sh"\n'
+        path, text = home / "stop.sh", (f"#!/bin/sh\nprintf '%s' '{note}' > {shlex.quote(str(home / 'state' / 'STOPPED'))}\n"
+                                        f"exec {shlex.quote(sys.executable)} -m aibrain --home {shlex.quote(str(home))} stop --why stop.sh\n")
     atomic_write(path, text.encode("utf-8"), 0o700)
     return path
 

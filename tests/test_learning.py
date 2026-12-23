@@ -101,3 +101,23 @@ def test_model_steps_stay_within_limits():
 def test_training_is_repeatable():
     data = [("run", f"git push --force {i}", True) for i in range(30)] + [("run", f"git status {i}", False) for i in range(30)]
     assert train(SETTINGS, data).dump() == train(SETTINGS, data).dump() and Model(SETTINGS).p("run", "x") == 0.5
+
+
+def test_practice_reaches_a_running_brain_and_your_own_answers_stay(box):
+    c = Caution(box.home)
+    for i in range(12):
+        c.answer("run", f"deploy --to shop{i}", True, "answer")
+    assert c.doubts("run", "deploy --to shop99")
+    new = {"settings": {**SETTINGS, "words": 2, "letters": 3, "rate": 0.2}, "weights": {"5": 1.5, "-1": -1.0}, "when": "2026-12-24"}
+    c._save(box.home / "memory" / "caution_base.json", new)                 # this is what "learn loop" leaves behind
+    assert c.doubts("run", "deploy --to shop99") and c.commands.s["letters"] == 3       # the running one took it over, with its answers
+    c.answer("run", "git status", False, "answer")                          # and does not write the old model back
+    again = Caution(box.home)
+    assert again.commands.s["letters"] == 3 and again.commands.dump() == c.commands.dump() and again.said["no"] == 12
+
+
+def test_a_full_disk_while_learning_does_not_spoil_the_work(box, monkeypatch):
+    b, a = box.brain(), box.agent()
+    monkeypatch.setattr(b.caution, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))
+    b.caution._quiet = 99
+    assert b.act(a, "write_file", {"path": "x", "content": "1"})["ok"] and (box.project / "x").exists()

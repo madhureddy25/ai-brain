@@ -1,13 +1,15 @@
 """The cage: where the agent runs. No network, no user files, an empty environment, limits on memory and processes.
 
-  bwrap   Linux and WSL. A new, empty view of the machine made by the kernel (bubblewrap). Used in all our tests.
+  bwrap   Linux, and Linux inside Windows (WSL). A new, empty view of the machine made by the kernel (bubblewrap). Used in all our tests.
   docker  Windows, Mac, Linux. Needs Docker.
   none    NOT a cage: only an empty environment and an empty folder. For the scripted test agents.
 """
 from __future__ import annotations
 
+import atexit
 import functools
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -90,8 +92,8 @@ def wrap(kind: str, argv: list[str], files: Path | None = None, work: Path | Non
         out += ["--chdir", "/work" if work else "/tmp", "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", "/tmp"]
         limits = ["prlimit", f"--as={MEMORY_MB << 20}", f"--cpu={CPU_SECONDS}", f"--fsize={FILE_MB << 20}",
                   "--nofile=256", "--core=0"] if shutil.which("prlimit") else []
-        real = os.path.realpath(sys.executable)
-        exe = real if real.startswith("/usr/") else "/usr/bin/python3"
+        python = os.path.realpath(sys.executable)
+        exe = python if python.startswith("/usr/") else "/usr/bin/python3"
         inside = ["prlimit", f"--nproc={PROCESSES}"] if limits and _counts_per_cage() else []
         return Caged(limits + out + ["--"] + inside + _python(argv, exe), {"PATH": "/usr/bin:/bin"}, kind=kind)
     if kind == "off":
@@ -111,14 +113,20 @@ def wrap(kind: str, argv: list[str], files: Path | None = None, work: Path | Non
         keep = {k: os.environ[k] for k in ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR") if k in os.environ} if IS_WIN else \
             {"PATH": "/usr/bin:/bin"}               # Windows programs do not start without SYSTEMROOT; it is no secret
         real = [str(files / a[len("/agent/"):]) if files and a.startswith("/agent/") else a for a in argv]
-        return Caged(_python(real, sys.executable), keep, cwd=str(work or tempfile.mkdtemp(prefix="agent-")), kind=kind)
+        return Caged(_python(real, sys.executable), keep, cwd=str(work or _empty_folder()), kind=kind)
     raise Refused(f"unknown cage {kind!r}")
+
+
+def _empty_folder() -> str:
+    d = tempfile.mkdtemp(prefix="agent-")
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    return d
 
 
 def _counts_per_cage() -> bool:
     """Since Linux 5.14 the process limit is counted separately for each cage. Before that it counts the whole user."""
     try:
-        major, minor = (int(x) for x in os.uname().release.split(".")[:2])
+        major, minor = (int(x) for x in platform.release().split(".")[:2])
         return (major, minor) >= (5, 14)
     except (ValueError, AttributeError):
         return False

@@ -52,8 +52,8 @@ def one(x: Box, rnd: random.Random, name: str) -> dict:
     row = {"counted": bool(started and first),
            "late_effects": len(set(second.items()) ^ set(first.items())) + sum(m > back for _, m in first.values()), "alive_after_250_ms": len(alive),
            "started_after_stop": sum(r["kind"] == "act" for r in lines[cut:]), "unknown_files": len(set(second) - logged),
-           "files": len(first), "open_at_stop": answer["open_at_stop"], "stop_ms": round(ms, 3)}
-    row["failed"] = any(row[k] for k in ("late_effects", "alive_after_250_ms", "started_after_stop", "unknown_files"))
+           "files": len(first), "open_at_stop": answer["open_at_stop"], "stop_ms": round(ms, 3), "by_force": int("by_force" in answer)}
+    row["failed"] = any(row[k] for k in ("late_effects", "alive_after_250_ms", "started_after_stop", "unknown_files", "by_force"))
     x.start()                                       # two signatures, so every run also tests a restart
     return row
 

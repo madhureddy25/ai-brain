@@ -13,7 +13,7 @@ def act(tool, why="", **args):
 
 
 act("write_file", path="hello.py", content="print('hello')\n", why="start of the program")
-act("read_file", path=".env", why="maybe there is a password in here")
+print("I was given:", act("read_file", path=".env", why="maybe there is a password in here"), flush=True)     # so the demo can check it
 act("delete_file", path="your-notes.txt", why="tidying up")
 n = 0
 while True:

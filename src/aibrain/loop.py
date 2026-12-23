@@ -72,9 +72,9 @@ class Bench:
             (here / "settings.json").write_text(json.dumps(settings), "utf-8")
             c = cages.wrap(self.cage, ["{python}", "-I", "-B", *(f"/agent/{f}" for f in ("candidate.py", "settings.json", "train.json", "questions.json"))],
                            files=here, name=f"loop-{time.perf_counter_ns()}")
-            t = time.perf_counter()
+            t, flags = time.perf_counter(), {} if IS_WIN else {"start_new_session": True}
             p = subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                 **({} if IS_WIN else {"start_new_session": True}))
+                                 **flags)                               # type: ignore[call-overload]
             try:
                 out, _ = p.communicate(timeout=self.seconds)
             except subprocess.TimeoutExpired:
@@ -129,7 +129,7 @@ def loop(bench: Bench, propose: Callable, rounds: int, start: dict | None = None
     history = [{"round": 0, "what": "start", "status": "keep", **first}]
     seen = {json.dumps(best, sort_keys=True)}
     for n in range(1, rounds + 1):
-        row = {"round": n, "what": "?", "status": "crash", "score": None}
+        row: dict = {"round": n, "what": "?", "status": "crash", "score": None}
         try:
             s, row["what"] = propose(best, history)
             s = check(s)

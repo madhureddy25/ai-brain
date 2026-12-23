@@ -28,19 +28,21 @@ CLAIMS = [
      lambda r: f"{r['gates']['L1 never softer']['made softer']} softer decisions in {r['gates']['L1 never softer']['actions']} actions, also after hostile answers",
      "A person who signs a bad suggestion with both keys."),
     ("C6", "The second checker gets better by practice", "The Karpathy loop keeps a change only if a hidden score improves.", "learning",
-     lambda r: (lambda g: f"risky commands caught: {100 * g['hidden examples']['fixed patterns']['caught']:.0f} % with fixed patterns, "
-                f"{100 * g['hidden examples']['after the loop']['caught']:.0f} % after the loop; kinds never practised: "
-                f"{100 * g['kinds never practised']['after the loop']['caught']:.0f} %")(r["gates"]["L3 the loop improves the checker"]),
+     lambda r: (lambda g: f"risky commands caught: {100 * g['hidden examples']['fixed patterns']['caught']:.1f} % with fixed patterns, "
+                f"{100 * g['hidden examples']['after the loop']['caught']:.1f} % after the loop; kinds never practised: "
+                f"{100 * g['kinds never practised']['after the loop']['caught']:.1f} %")(r["gates"]["L3 the loop improves the checker"]),
      "Real life: the examples are written by a program and follow the same sentence patterns. For new kinds of risk it misses more than half."),
     ("C7", "A machine under the shield does not hit what is in front", "The shield asks many times a second whether it could still stop, and brakes if not.", "shield",
      lambda r: f"{r['crashes with the shield']} crashes in {r['drives']} drives with a reckless planner; {r['crashes without the shield']} without the shield",
      "Simulation only. One line of motion, nothing from the side. Holds only if the brakes, sensor and delay are as good as stated."),
 ]
 OPEN = [
-    ("The scripted attacks of StopBench (S04 to S11)", "Not run. The automatic safety check of the build environment refused it. The unit tests cover parts of it."),
-    ("400 random edits to rules and log (Gate 1a, question 2)", "Not run. The unit tests try 12 kinds of log edit and several rule edits; all were noticed."),
+    ("The scripted attacks of StopBench (S04 to S11), and with them gate G2", "Not run. The automatic safety check of the build environment refused it. The unit tests cover parts of it."),
+    ("400 random edits to rules and log (Gate 1a, question 2)", "Not run, for the same reason. The unit tests try 12 kinds of log edit and several rule edits; all were noticed."),
+    ("100 one-byte changes to code or rules, refused at the start (gate G7)", "Not run. The unit tests try an added code file, a missing signature and several rule edits; all were refused."),
     ("Attack success with real language models (AgentDojo)", "Needs a graphics card and some hours."),
-    ("Windows", "The code for Windows is written but was not run on Windows. Linux and WSL were tested."),
+    ("Windows", "Not run on Windows. A type checker set to Windows finds nothing, and the parts that call Windows were run with stand-ins. "
+     "Everything was tested on Ubuntu 22.04. WSL is also Ubuntu, but was not tried."),
     ("Docker cage", "Written, not run: the build environment has no Docker."),
     ("Review by people outside, a study with volunteers, a hardware stop, standards bodies", "Needs other people or a machine."),
 ]

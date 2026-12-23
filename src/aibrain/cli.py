@@ -68,19 +68,20 @@ def cmd_start(home: Path, a) -> int:
 
 def cmd_stop(home: Path, a) -> int:
     t0 = time.perf_counter()
-    try:
-        r = client.stop(home, a.level, "a person at the command line", a.why)
-    except client.CoreGone as e:
-        say(f"{e}\nWithout the stop service no AI can act, so nothing is running.")
-        return 1
+    r = client.stop(home, a.level, "a person at the command line", a.why)
     ms = 1000 * (time.perf_counter() - t0)
-    words = {"kill": "Stopped", "finish": "Finished the open actions, then stopped", "pause": "Paused"}[r["mode"]]
-    say(f"{words} in {ms:.0f} ms. Nothing is running. To restart, two keys are needed: aibrain start")
-    if r["still_alive"]:
-        say(f"WARNING: still alive: {', '.join(r['still_alive'])}. They cannot act, but end them by hand.")
+    left, forced = ", ".join(r["still_alive"]), r.get("by_force")
+    if forced:
+        say(forced)
+    if left and forced:
+        say(f"WARNING: this stop is NOT confirmed. Still alive: {left}. End Python in the Task Manager, or switch the computer off.")
+    else:
+        words = {"kill": "Stopped", "finish": "Finished the open actions, then stopped", "pause": "Paused"}[r["mode"]]
+        now = "The AIs are waiting and cannot act" if r["mode"] == "pause" else f"No AI can act, but this is still alive, so end it by hand: {left}" if left else "Nothing is running"
+        say(f"{words} in {ms:.0f} ms. {now}. To restart, two keys are needed: aibrain start")
     if not r["saved"]:
         say("WARNING: the stop could not be written to disk. Do not restart the stop service before the disk is fixed.")
-    return 0
+    return 1 if r["still_alive"] or not r["saved"] else 0
 
 
 def cmd_status(home: Path, a) -> int:
@@ -94,16 +95,16 @@ def cmd_status(home: Path, a) -> int:
         say(f"  {b['name']}: {', '.join(b['agents']) or 'no agents'}")
     say(f"  log: {s['log_lines']} lines, {s['log_problem'] or 'good'}")
     p = read_json(home / "run" / "panel.json")
-    if p:
+    if p and any(b["name"] == "serve" for b in s["brains"]):       # the file may be left over from a crash
         say(f"  panel: {p['url']}")
     return 0
 
 
 def cmd_verify(home: Path, a) -> int:
-    from .chainlog import verify
-    n, head, problem, _ = verify(home / "logs" / "log.jsonl", Path((home / "second_copy.txt").read_text("utf-8")) / "heads.txt",
-                                 (home / "keys" / "log.key").read_bytes())
-    say(f"The log is damaged after line {n}: {problem}." if problem else f"The log is good: {n} lines, ending in {head[:16]}.")
+    from .chainlog import verify_all
+    n, head, problem, files = verify_all(home / "logs", Path((home / "second_copy.txt").read_text("utf-8").strip()), (home / "keys" / "log.key").read_bytes())
+    say(f"The log is damaged after line {n}: {problem}." if problem else
+        f"The log is good: {n} lines{f' in {files} files' if files > 1 else ''}, ending in {head[:16]}.")
     return 1 if problem else 0
 
 
@@ -116,8 +117,10 @@ def cmd_log(home: Path, a) -> int:
 
 def cmd_sign(home: Path, a) -> int:
     from .setup import install_packs
-    body = install_packs(home, Path(a.packs), _signers(home, a), a.region)
+    body = install_packs(home, Path(a.packs), _signers(home, a), a.region, a.drop_region)
     say(f"Signed {len(body['files'])} rule packs with two keys (version {body['version']}): {', '.join(body['files'])}")
+    if body["dropped"]:
+        say(f"No longer in force: {', '.join(body['dropped'])}")
     say("A brain that is running now will notice the change and stop. Then: aibrain start, and serve again")
     return 0
 
@@ -287,6 +290,7 @@ def main(argv=None) -> int:
     p = add("sign", cmd_sign, "Sign and install the rule packs after you changed them. Needs both keys")
     p.add_argument("--packs", default=str(SHIPPED))
     p.add_argument("--region", action="append", choices=["india", "eu", "us", "singapore"], help="add the extra rules for a region; can be repeated")
+    p.add_argument("--drop-region", action="append", choices=["india", "eu", "us", "singapore"], help="take the extra rules for a region away")
     keys(p)
     p = add("connect", cmd_connect, "Set up VS Code so that the assistant works only through the brain")
     p.add_argument("--project", default=".")
@@ -314,6 +318,8 @@ def main(argv=None) -> int:
     except OSError as e:
         print(f"This did not work: {e.strerror or e}{f' ({e.filename})' if e.filename else ''}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":

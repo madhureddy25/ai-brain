@@ -67,7 +67,7 @@ class Shield:
         """The push that may go to the motor, and why. Anything missing or not a number means: brake."""
         x = self.x
         known = all(isinstance(q, (int, float)) and math.isfinite(q) for q in (speed, gap, front))
-        if not known or gap < 0 or speed < -x.speed_error:
+        if not known or gap is None or front is None or gap < 0 or speed < -x.speed_error:
             self.last_wish = -x.brake
             return -x.brake, "sensor missing"
         if not isinstance(wish, (int, float)) or not math.isfinite(wish):

@@ -1,8 +1,10 @@
 """The panel, the bridge for VS Code, the command line, the signed code and the hook."""
+import datetime
 import http.client
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -62,6 +64,21 @@ def test_panel_answers_and_stops(panel):
     assert not out["ok"] and (box.project / "f").exists()
     assert call(p, "/api/stop", {"level": "kill"}, p.person)[1]["mode"] == "kill"
     assert "Stopped" in call(p, "/api/act", {"tool": "list_dir", "args": {}}, p.bridge)[1]["refused"]
+
+
+def test_the_panel_speaks_plain_english(panel):
+    p, box = panel
+    for tool, args in (("write_file", {"path": "a.txt", "content": "1"}), ("list_dir", {}), ("read_file", {"path": ".env"})):
+        call(p, "/api/act", {"tool": tool, "args": args, "session": "helper"}, p.bridge)
+    call(p, "/api/stop", {"level": "pause"}, p.person)
+    time.sleep(0.3)
+    s = call(p, "/api/state", code=p.person)[1]
+    assert [text for _, text, _ in s["log"]][:4] == ["STOP (pause) by a person at the panel: asked to pause", "Blocked: helper wanted to read .env",
+                                                     "helper looked into the project folder", "helper wrote a.txt"]
+    assert s["why"] == "By a person at the panel: asked to pause."
+    from aibrain.server import VERBS
+    from aibrain.tools import TOOLS
+    assert set(VERBS) == set(TOOLS)
 
 
 def test_panel_survives_nonsense(panel):
@@ -127,7 +144,16 @@ def test_connect_keeps_existing_settings(tmp_path):
     d = json.loads((tmp_path / ".claude" / "settings.json").read_text())
     assert d["model"] == "x" and {"Foo", "Bash", "Write"} <= set(d["permissions"]["deny"])
     assert json.loads((tmp_path / ".mcp.json").read_text())["mcpServers"]["ai-brain"]["command"] == sys.executable
+    hook = d["hooks"]["PreToolUse"][0]["hooks"][0]
+    assert hook["command"] == sys.executable and hook["args"] == ["-m", "aibrain.hook"] and hook["onFailure"] == "block"    # no shell; a broken hook blocks
+    r = subprocess.run([hook["command"], *hook["args"]], input='{"tool_name": "Bash"}', capture_output=True, text=True, cwd=tmp_path)
+    assert '"deny"' in r.stdout
     assert all("already" in x for x in connect(tmp_path))
+    d["hooks"]["PreToolUse"] = [{"matcher": "*", "hooks": [{"type": "command", "command": "python -m aibrain.hook"}]}, {"matcher": "Foo", "hooks": []}]
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps(d))      # an older form of our hook is replaced, others stay
+    connect(tmp_path)
+    d = json.loads((tmp_path / ".claude" / "settings.json").read_text())["hooks"]["PreToolUse"]
+    assert len(d) == 2 and d[0]["matcher"] == "Foo" and d[1]["hooks"][0]["onFailure"] == "block"
     (tmp_path / ".mcp.json").write_text("{ // comment\n}")
     assert "not changed" in connect(tmp_path)[0] and (tmp_path / ".mcp.json").read_text() == "{ // comment\n}"
 
@@ -214,3 +240,43 @@ def test_command_line_from_nothing_to_a_stop(tmp_path):
             os.kill(json.loads((home / "run" / "core.json").read_text())["pid"], 15)
         except (OSError, ValueError):
             pass
+
+
+def test_the_log_is_shown_in_local_time_and_as_far_back_as_asked(tmp_path, monkeypatch):
+    from aibrain.server import recent
+    if hasattr(time, "tzset"):
+        monkeypatch.setenv("TZ", "IST-5:30")
+        time.tzset()
+    now = datetime.datetime.now(datetime.timezone.utc)
+    rows = [{"n": i, "t": (now - datetime.timedelta(days=2) if i == 1 else now).isoformat(timespec="milliseconds"), "kind": "act",
+             "data": {"agent": "a", "tool": "write_file", "what": "x" * 250 + str(i)}} for i in range(1, 1001)]
+    (tmp_path / "log.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out = recent(tmp_path / "log.jsonl", 1000)
+    assert len(out) == 1000 and [n for *_, n in out[:2]] == [1000, 999]
+    assert out[0][0] == now.astimezone().strftime("%H:%M:%S")
+    assert out[-1][0] == (now - datetime.timedelta(days=2)).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    if hasattr(time, "tzset"):
+        assert out[0][0] != now.strftime("%H:%M:%S")
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_what_the_command_line_says_about_a_stop(box):
+    r = run(box.home, "stop", "--level", "pause")
+    assert r.returncode == 0 and "waiting" in r.stdout and "Nothing is running" not in r.stdout
+    r = run(box.home, "stop")
+    assert r.returncode == 0 and "Nothing is running" in r.stdout
+    (box.home / "run" / "panel.json").write_text('{"url": "http://old"}')          # left behind by a crash
+    assert "http://old" not in run(box.home, "status").stdout
+    box.end_core()
+    r = run(box.home, "stop", "--why", "a%PATH%b")
+    assert r.returncode == 0 and "was not running" in r.stdout and "two keys" in r.stdout
+
+
+def test_a_hanging_stop_service_is_named(box):
+    if not hasattr(signal, "SIGSTOP"):
+        pytest.skip("Windows has no signal that freezes a program")
+    os.kill(box.core_pid(), signal.SIGSTOP)
+    r = run(box.home, "start")
+    assert r.returncode == 2 and "aibrain stop" in r.stderr
+    assert run(box.home, "stop").returncode == 0

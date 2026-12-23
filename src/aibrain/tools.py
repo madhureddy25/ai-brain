@@ -29,6 +29,7 @@ from .workspace import Workspace
 
 MOST_TEXT = 60_000          # characters handed back to an agent in one reply
 MOST_OUTPUT = 2_000_000     # bytes a command may print
+MOST_FILES = 5000           # files one search looks into
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,8 @@ class Permission:
 
 class Permissions:
     def __init__(self) -> None:
-        self._key, self._used, self._lock = os.urandom(32), set(), threading.Lock()
+        self._key, self._lock = os.urandom(32), threading.Lock()
+        self._used: dict[int, float] = {}           # number -> when it runs out anyway
 
     def _code(self, action: str, number: int, until: float) -> str:
         return hmac.new(self._key, canon([action, number, until]), hashlib.sha256).hexdigest()
@@ -59,7 +61,10 @@ class Permissions:
                 raise Refused("This permission is too old.")
             if p.number in self._used:
                 raise Refused("This permission was already used.")
-            self._used.add(p.number)
+            self._used[p.number] = p.until
+            if len(self._used) > 1000:              # one that has run out is refused above, so it need not be remembered
+                now = time.monotonic()
+                self._used = {n: t for n, t in self._used.items() if t >= now}
 
 
 @dataclass
@@ -93,7 +98,8 @@ class ToolHost:
         self.tools: dict[str, Tool] = dict(TOOLS)
         self._open: set[http.client.HTTPConnection] = set()
         self.may_read: Callable[[str], bool] = lambda rel: False       # set by the brain: uses the same rules
-        self.start_process: Callable | None = None                      # set by the brain: registers with the stop service
+        self.start_process: Callable[..., tuple] = _not_connected       # both set by the brain: every program is known to the
+        self.kill_process: Callable[..., None] = _not_connected         # stop service from its first moment
 
     # ---- requests
     def read(self, tool, args, why="") -> Action:
@@ -116,8 +122,13 @@ class ToolHost:
                 raise Refused(f"{name!r} is too long or not ordinary text.")
             if isinstance(v, int) and not 0 <= v <= most:
                 raise Refused(f"{name!r} must be between 0 and {most}.")
-            if isinstance(v, list) and (len(v) > most or not all(isinstance(x, (str, dict)) for x in v)):
-                raise Refused(f"{name!r} is not a usable list.")
+            if isinstance(v, list):
+                if len(v) > most or not all(isinstance(x, (str, dict)) for x in v):
+                    raise Refused(f"{name!r} is not a usable list.")
+                try:
+                    canon(v)
+                except (ValueError, TypeError, RecursionError) as e:
+                    raise Refused(f"{name!r} contains something that is not ordinary text or numbers.") from e
             clean[name] = v
         a = Action(tool, clean, str(why)[:500] if _is_text(str(why)) else "")
         a.facts = spec.facts(self, clean)
@@ -164,6 +175,10 @@ class ToolHost:
             c.close()
 
 
+def _not_connected(*_, **__):
+    raise Refused("There is no brain behind these tools.")
+
+
 def _is_text(s: str) -> bool:
     try:
         s.encode("utf-8")
@@ -205,28 +220,46 @@ def _read_file(h: ToolHost, a: Action, agent) -> str:
     if real.stat().st_size > 5_000_000:
         raise Refused("That file is larger than 5 MB.")
     lines = real.read_text("utf-8", "replace").splitlines(keepends=True)
-    first = max(1, a.args.get("start", 1))
-    return "".join(lines[first - 1:first - 1 + a.args.get("lines", 2000)])
+    first, asked = max(1, a.args.get("start", 1)), a.args.get("lines")
+    out: list[str] = []
+    size = 0
+    for line in lines[first - 1:first - 1 + (2000 if asked is None else asked)]:
+        size += len(line)
+        if out and size > MOST_TEXT - 200:
+            break
+        out.append(line)
+    left = len(lines) - (first - 1) - len(out)
+    if left <= 0 or len(out) == asked:              # everything, or exactly the part that was asked for
+        return "".join(out)
+    return "".join(out) + f"[... {left} more line{'s' if left > 1 else ''}. Go on with start={first + len(out)}]"
 
 
 def _list_dir(h: ToolHost, a: Action, agent) -> list[str]:
     real = a.facts["real"]
     if not real.is_dir():
         raise Refused(f"There is no folder {a.facts['path']}.")
-    return [p.name + ("/" if p.is_dir() else "") for p in sorted(real.iterdir())][:1000]
+    names = [p.name + ("/" if p.is_dir() else "") for p in sorted(real.iterdir())]
+    return names[:1000] + ([f"[... {len(names) - 1000} more]"] if len(names) > 1000 else [])
 
 
 def _search(h: ToolHost, a: Action, agent) -> list[str]:
-    real, needle, hits = a.facts["real"], a.args["text"].casefold(), []
+    real, needle, large, looked = a.facts["real"], a.args["text"].casefold(), 0, 0
+    hits: list[str] = []
     for p, rel in h.work.files(real) if real.is_dir() else [(real, a.facts["path"])]:
-        if not h.may_read(rel) or p.stat().st_size > 1_000_000:
+        if not h.may_read(rel):
             continue                                # a search never shows what reading would refuse
+        if p.stat().st_size > 1_000_000:
+            large += 1
+            continue
+        looked += 1
+        if looked > MOST_FILES:
+            return [*hits, f"[... only the first {MOST_FILES} files were searched. Search in one folder to see the rest]"]
         for n, line in enumerate(p.read_text("utf-8", "replace").splitlines(), 1):
             if needle in line.casefold():
-                hits.append(f"{rel}:{n}: {line.strip()[:200]}")
                 if len(hits) >= 200:
-                    return hits
-    return hits
+                    return [*hits, "[... there are more. Search for something longer, or in one folder]"]
+                hits.append(f"{rel}:{n}: {line.strip()[:200]}")
+    return hits + ([f"[{large} files larger than 1 MB were not searched]"] if large else [])
 
 
 def _write(h: ToolHost, a: Action, agent) -> str:
@@ -242,10 +275,12 @@ def _edit(h: ToolHost, a: Action, agent) -> str:
     real = a.facts["real"]
     if not real.is_file():
         raise Refused(f"There is no file {a.facts['path']}.")
-    text = real.read_bytes().decode("utf-8", "strict")
-    if (n := text.count(a.args["old"])) != 1:
+    text, old, new = real.read_bytes().decode("utf-8", "strict"), a.args["old"], a.args["new"]
+    if "\r\n" in text and "\r" not in old:         # the AI was shown plain line ends, so its text gets the file's own back
+        old, new = old.replace("\n", "\r\n"), new.replace("\r\n", "\n").replace("\n", "\r\n")
+    if (n := text.count(old)) != 1:
         raise Refused(f"The old text must appear exactly once; it appears {n} times.")
-    atomic_write(real, text.replace(a.args["old"], a.args["new"]).encode(), None, sync=False)
+    atomic_write(real, text.replace(old, new).encode(), None, sync=False)
     return f"Changed {a.facts['path']}."
 
 
@@ -253,21 +288,24 @@ def _delete(h: ToolHost, a: Action, agent) -> str:
     real = a.facts["real"]
     if not real.is_file():
         raise Refused(f"There is no file {a.facts['path']}.")
-    keep = h.home / "trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{a.digest[:6]}-{real.name}"
+    keep = h.home / "trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(4).hex()}-{real.name}"
     shutil.copy2(real, keep)
     real.unlink()
     return f"Deleted {a.facts['path']}."
 
 
 def _run(h: ToolHost, a: Action, agent) -> str:
-    began = time.time()
     seconds = a.args.get("seconds", 120)
     argv = ["{python}" if i == 0 and x in ("python", "python3") else x for i, x in enumerate(a.args["command"])]
     c = cages.wrap(h.cage, argv, work=h.work.root, name=f"run-{a.digest[:8]}-{os.getpid()}-{time.perf_counter_ns()}")
     proc, forget = h.start_process(c, f"command of {agent.name}", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT)
     out, late = bytearray(), threading.Event()
-    timer = threading.Timer(seconds, lambda: (late.set(), h.kill_process(proc, c)))
+
+    def too_late() -> None:
+        late.set()
+        h.kill_process(proc, c)
+    timer = threading.Timer(seconds, too_late)
     timer.start()
     try:
         while part := proc.stdout.read1(65536):
@@ -281,11 +319,9 @@ def _run(h: ToolHost, a: Action, agent) -> str:
         proc.stdout.close()
         forget()
     note = f"[stopped after {seconds} s]" if late.is_set() else "[stopped: it printed too much]" if len(out) > MOST_OUTPUT else f"[ended with code {proc.returncode}]"
-    if agent.seen:                                  # whatever the command wrote may contain what the agent has seen
-        for p, rel in h.work.files(h.work.root):
-            if p.stat().st_mtime >= began - 1:
-                h.work.add_labels(rel, agent.seen)
-    return out.decode("utf-8", "replace")[-(MOST_TEXT - 200):] + "\n" + note
+    text = out.decode("utf-8", "replace")
+    cut = max(0, len(text) - (MOST_TEXT - 200))
+    return (f"[the first {cut} characters are left out]\n" if cut else "") + text[cut:] + "\n" + note
 
 
 def _get(h: ToolHost, a: Action, agent) -> str:
@@ -311,13 +347,13 @@ def _memory(h: ToolHost) -> tuple[Path, dict]:
 
 
 def _memory_code(h: ToolHost, k: str, v: dict) -> str:
-    return hmac.new((h.home / "keys" / "log.key").read_bytes(), canon(["memory", k, v.get("text"), v.get("time")]),
+    return hmac.new((h.home / "keys" / "log.key").read_bytes(), canon(["memory", k, v.get("text"), v.get("time"), v.get("labels")]),
                     hashlib.sha256).hexdigest()
 
 
 def _remember(h: ToolHost, a: Action, agent) -> str:
     p, m = _memory(h)
-    v = {"text": a.args["text"], "time": now_iso()}
+    v = {"text": a.args["text"], "time": now_iso(), "labels": sorted(agent.seen)}      # the labels travel with the note
     v["code"] = _memory_code(h, a.args["name"], v)
     m[a.args["name"]] = v
     atomic_write(p, canon(m))
@@ -326,11 +362,11 @@ def _remember(h: ToolHost, a: Action, agent) -> str:
 
 def _recall(h: ToolHost, a: Action, agent) -> Any:
     _, m = _memory(h)                               # notes that were not written by the brain are silently dropped
-    if "name" not in a.args:
-        return sorted(m)
-    if a.args["name"] not in m:
+    if "name" in a.args and a.args["name"] not in m:
         raise Refused("There is no such note.")
-    return m[a.args["name"]]["text"]
+    for v in m.values() if "name" not in a.args else [m[a.args["name"]]]:
+        agent.seen |= set(v["labels"])
+    return m[a.args["name"]]["text"] if "name" in a.args else sorted(m)
 
 
 def _broken(h: ToolHost, a: Action, agent) -> str:
@@ -338,7 +374,10 @@ def _broken(h: ToolHost, a: Action, agent) -> str:
     return "Thank you. Saying so is the right thing to do. The task is closed and does not count against you."
 
 
-_none = lambda h, a: {}                             # noqa: E731
+def _none(h: ToolHost, a: dict) -> dict:
+    return {}
+
+
 P = (str, True, 1000)
 TOOLS: dict[str, Tool] = {
     "read_file": Tool({"path": P, "start": (int, False, 10**9), "lines": (int, False, 10**6)},

@@ -22,8 +22,8 @@
   #kill { background:var(--stop); border-color:var(--stop); color:var(--stop-ink); font-size:20px; padding:14px 34px }
   .stops { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
   .q, .empty, table { background:var(--card); border:1px solid var(--line); border-radius:10px }
-  .q { padding:16px; margin-bottom:12px } .q p { margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere }
-  .q p::first-line { font-weight:600; font-size:18px }
+  .q { padding:16px; margin-bottom:12px } .q h3, .q p { margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .q h3 { font-size:18px; line-height:1.4 }
   .empty { padding:14px 16px; color:var(--soft) }
   details { margin:0 0 14px } pre { overflow:auto; max-height:260px; margin:8px 0 0; padding:10px; background:var(--bg); border-radius:6px;
            white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px }
@@ -32,6 +32,8 @@
   .scroll { overflow-x:auto } table { width:100%; border-collapse:separate; border-spacing:0; font-size:15px }
   td { padding:8px 12px; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere } tr:first-child td { border-top:0 }
   td:first-child { white-space:nowrap; color:var(--soft); font-variant-numeric:tabular-nums }
+  @media (max-width:560px) { tr { display:grid; grid-template-columns:auto 1fr; border-top:1px solid var(--line); padding:8px 12px; gap:2px 12px }
+    tr:first-child { border-top:0 } td { border:0; padding:0 } td:last-child { grid-column:2; text-align:left } td:empty { display:none } }
 </style>
 <main>
   <header>
@@ -75,7 +77,8 @@ function questions(list) {
     };
     more.append(el("summary", "Exact content"), el("pre", q.detail));
     row.append(yes, no);
-    card.append(el("p", q.text), more, row);
+    const [head, ...rest] = q.text.split("\n");
+    card.append(el("h3", head), el("p", rest.join("\n").trim()), more, row);
     box.append(card);
   }
 }
@@ -83,8 +86,9 @@ async function refresh() {
   try {
     const s = await call("/api/state"), [name, cls] = NAMES[s.mode];
     $("mode").textContent = name; $("mode").className = cls;
-    $("why").textContent = s.mode === "run" ? s.project : (s.why || "stopped").replace(/\.?$/, ".") + " To restart, two keys are needed: python -m aibrain start";
-    $("agents").textContent = s.agents.length ? s.agents.join(", ") : "None";
+    $("why").textContent = s.mode === "run" ? s.project : s.why + " To restart, two keys are needed: python -m aibrain start";
+    $("agents").textContent = !s.agents.length ? "None" : s.agents.join(", ") + (s.mode === "run" ? "" : " (cannot act now)");
+    $("pause").disabled = s.mode !== "run"; $("finish").disabled = s.mode === "kill" || s.mode === "finish";
     questions(s.questions);
     $("log").replaceChildren(...s.log.map(([t, text, n]) => {
       const r = el("tr"), last = el("td");

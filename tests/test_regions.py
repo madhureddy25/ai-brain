@@ -48,3 +48,17 @@ def test_every_pack_names_its_sources_and_fits_the_schema():
     for f in [SHIPPED / "core.json", *(SHIPPED / "regions").glob("*.json")]:
         d = json.loads(f.read_text())
         assert set(d) <= set(schema["properties"]) and (d["kind"] == "base" or (d["sources"] and all(r["then"] != ALLOW for r in d["rules"])))
+
+
+def test_a_region_stays_when_the_rules_are_signed_again(tmp_path):
+    owners = [Signer.new(), Signer.new()]
+
+    def names():
+        return Packs(tmp_path / "packs", Trust.create(owners)).names
+    install_packs(tmp_path, SHIPPED, owners, ["india"])
+    install_packs(tmp_path, SHIPPED, owners)                                # for example after "learn install"
+    assert names() == ["core", "india"]
+    install_packs(tmp_path, SHIPPED, owners, ["eu"])
+    assert sorted(names()) == ["core", "eu", "india"]
+    body = install_packs(tmp_path, SHIPPED, owners, drop=["india"])
+    assert sorted(names()) == ["core", "eu"] and body["dropped"] == ["india"]

@@ -21,7 +21,7 @@ def check(s: dict) -> dict:
     """Settings outside their limits, or unknown ones, are refused. So a proposal can only ever be a set of numbers."""
     if set(s) != set(SETTINGS):
         raise ValueError("unknown or missing setting")
-    out = {}
+    out: dict = {}
     for k, v in s.items():
         if isinstance(SETTINGS[k], bool):
             if not isinstance(v, bool):

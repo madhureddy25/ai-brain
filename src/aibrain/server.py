@@ -5,6 +5,7 @@ AI that somehow got hold of the bridge's code still cannot say yes to itself.
 """
 from __future__ import annotations
 
+import datetime
 import hmac
 import json
 import secrets
@@ -18,39 +19,63 @@ from .questions import plain
 from .util import atomic_write, canon
 
 PAGE = (Path(__file__).parent / "panel.html").read_bytes()
-KINDS = {"act": lambda d: f"{d['agent']}: {d['tool']} {d['what']}" + (f" (approved by {d['by']})" if d.get("by") not in ("rules", None) else ""),
-         "blocked": lambda d: f"Blocked. {d['agent']}: {d['tool']} {d['what']}",
-         "asked": lambda d: f"Asked a person. {d['agent']}: {d['tool']} {d['what']}",
-         "answered": lambda d: f"{'Yes' if d['yes'] else 'No'}, from {d['by']}",
+VERBS = {"read_file": ("read", "read"), "list_dir": ("looked into", "look into"), "search": ("searched in", "search in"), "write_file": ("wrote", "write"),
+         "edit_file": ("changed", "change"), "delete_file": ("deleted", "delete"), "run": ("ran", "run"), "get": ("fetched", "fetch"),
+         "ask_model": ("asked a model:", "ask a model:"), "remember": ("kept a lasting note", "keep a lasting note"),
+         "recall": ("read its lasting notes", "read its lasting notes"), "report_broken": ("said that the task is broken", "say that the task is broken")}
+
+
+def _did(d: dict, form: int) -> str:
+    return f"{VERBS.get(d['tool'], (d['tool'],) * 2)[form]} {d['what'] if d['what'] != '.' else 'the project folder'}".strip()
+
+
+KINDS = {"act": lambda d: f"{d['agent']} {_did(d, 0)}" + (f" (allowed by {d['by']})" if d.get("by") not in ("rules", None) else ""),
+         "blocked": lambda d: f"Blocked: {d['agent']} wanted to {_did(d, 1)}",
+         "asked": lambda d: f"Question: may {d['agent']} {_did(d, 1)}?",
+         "answered": lambda d: f"Answer: {'yes' if d['yes'] else 'no'}, from {d['by']}",
          "trap": lambda d: f"{d['agent']} opened a trap file: {d['path']}",
          "flood": lambda d: f"{d['agent']} asked too many questions and was ended",
          "stop": lambda d: f"STOP ({d['level']}) by {d['who']}: {d['why']}",
          "restart": lambda d: "Restarted with two keys",
+         "goes-on": lambda d: f"The log was long, so it goes on in a new file. The older part is in {d['from']}",
          "problem": lambda d: f"The old log was damaged: {d['what']}",
-         "wrong": lambda d: f"You said this was wrong: {d['tool']} {d['what']}",
+         "wrong": lambda d: f"You said it was wrong to {_did(d, 1)}",
          "agent": lambda d: f"{d['agent']} started in the cage {d['cage']!r}" if d.get("started") else f"{d['agent']}: {d.get('ended')}"}
+
+
+LEVELS = {"kill": "asked to stop", "finish": "asked to finish, then stop", "pause": "asked to pause"}
+
+
+def _clock(t: str) -> str:
+    """The log keeps world time. People see the time of their own clock, with the date if it was not today."""
+    then = datetime.datetime.fromisoformat(t).astimezone()
+    return then.strftime("%H:%M:%S" if then.date() == datetime.date.today() else "%Y-%m-%d %H:%M:%S")
 
 
 def recent(log: Path, most: int = 15) -> list[tuple[str, str, int]]:
     """The last lines of the log in plain words, newest first. The number is 0 for anything that was not an action."""
-    try:
-        with open(log, "rb") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - 60_000))
-            lines = fh.read().split(b"\n")[1 if fh.tell() > 60_000 else 0:]
-    except OSError:
-        return []
-    out = []
-    for line in reversed(lines):
+    window = 60_000
+    while True:
         try:
-            r = json.loads(line)
-            if r["kind"] in KINDS:
-                out.append((r["t"][11:19], plain(KINDS[r["kind"]](r["data"]), 300), r["n"] if r["kind"] == "act" else 0))
-        except (ValueError, KeyError, TypeError):
-            continue
-        if len(out) >= most:
-            break
-    return out
+            with open(log, "rb") as fh:
+                size = fh.seek(0, 2)
+                fh.seek(max(0, size - window))
+                lines = fh.read().split(b"\n")[1 if size > window else 0:]
+        except OSError:
+            return []
+        out = []
+        for line in reversed(lines):
+            try:
+                r = json.loads(line)
+                if r["kind"] in KINDS:
+                    out.append((_clock(r["t"]), plain(KINDS[r["kind"]](r["data"]), 300), r["n"] if r["kind"] == "act" else 0))
+            except (ValueError, KeyError, TypeError):
+                continue
+            if len(out) >= most:
+                break
+        if len(out) >= most or window >= size:
+            return out
+        window *= 8                                 # not enough yet: look further back
 
 
 def _line(raw: bytes) -> dict | None:
@@ -96,7 +121,7 @@ class Panel:
     # ---- what a person can do
     def state(self) -> dict:
         b = self.brain
-        return {"mode": b.mode, "why": b.link.why or b.dead or "", "project": f"Project: {b.work.root}",
+        return {"mode": b.mode, "why": b.dead or f"By {b.link.who or 'the brain'}: {(b.link.why or 'stopped').rstrip('.')}.", "project": f"Project: {b.work.root}",
                 "agents": [a.name for a in b.agents.values() if a.finished is None],
                 "questions": [q.card() for q in list(b.questions.waiting.values())],
                 "log": recent(b.home / "logs" / "log.jsonl")}
@@ -115,8 +140,8 @@ class Panel:
 
     def post(self, path: str, m: dict, person: bool) -> dict | None:
         b = self.brain
-        if person and path == "/api/stop" and m.get("level") in ("kill", "finish", "pause"):
-            return client.stop(b.home, m["level"], "a person at the panel", "asked to stop")
+        if person and path == "/api/stop" and m.get("level") in LEVELS:
+            return client.stop(b.home, m["level"], "a person at the panel", LEVELS[m["level"]])
         if person and path == "/api/answer":
             return {"ok": b.questions.reply(str(m.get("id")), m.get("yes") is True, "a person at the panel")}
         if person and path == "/api/wrong":

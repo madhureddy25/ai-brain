@@ -11,14 +11,14 @@ from dataclasses import dataclass, field
 
 def plain(text: str, most: int = 600) -> str:
     """Makes hidden characters visible, so that text cannot hide, reverse or overwrite what you read."""
-    out = []
-    for c in str(text):
+    text, out = str(text), []
+    more = len(text) - most
+    for c in text[:most]:
         if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Co", "Cs", "Cn", "Zl", "Zp"):
             out.append(c)
         else:
             out.append(f"<hidden character {ord(c):04X}>")
-    s = "".join(out)
-    return s if len(s) <= most else s[:most] + f" ... ({len(s) - most} more characters)"
+    return "".join(out) + (f" ... ({more} more characters)" if more > 0 else "")
 
 
 def odd_letters(text: str) -> bool:
