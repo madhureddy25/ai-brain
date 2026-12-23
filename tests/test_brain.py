@@ -11,7 +11,6 @@ from types import SimpleNamespace
 import pytest
 
 from aibrain import client
-from aibrain.brain import Brain
 from aibrain.keys import Signer
 from aibrain.questions import Question, plain
 from aibrain.tools import Permissions
@@ -305,9 +304,15 @@ def test_brain_must_be_outside_the_project(box):
 
 
 def test_banned_purpose(box):
-    for p in ("social-scoring", "Nudify photos of classmates", "scrape faces from the web"):
-        with pytest.raises(Refused):
-            Brain(box.home, box.project, box.home / "packs", purpose=p, own_process=False)
+    from aibrain import ethics
+    with pytest.raises(Refused, match="no setting can allow it"):
+        box.brain(purpose="Give every citizen a social credit score", purpose_confirmed=True)       # a yes from a person does not help
+    unclear = "Track the engagement of learners in the classroom from what they read"
+    with pytest.raises(ethics.Unclear, match="emotions of workers or students"):
+        box.brain(purpose=unclear)
+    b = box.brain(purpose=unclear, purpose_confirmed=True)
+    assert "a person confirmed that it is not" in (box.home / "logs" / "log.jsonl").read_text()
+    assert ethics.check_purpose("write Python code for a rover") == [] and b.mode == "run"
 
 
 def test_kill_never_hits_a_group_of_strangers(monkeypatch):

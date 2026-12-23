@@ -56,9 +56,9 @@ class Permit:
 class Brain:
     def __init__(self, home: Path, project: Path, packs: Path, *, name: str = "brain", cage: str = "auto",
                  secrets: dict[str, str] | None = None, vault: Vault | None = None, services: dict | None = None,
-                 purpose: str = "", watcher_model: Callable[[str], str] | None = None, own_process: bool = True,
+                 purpose: str = "", purpose_confirmed: bool = False, watcher_model: Callable[[str], str] | None = None, own_process: bool = True,
                  pause_wait: float | None = None) -> None:
-        ethics.check_purpose(purpose)
+        confirmed = ethics.check_purpose(purpose, purpose_confirmed)
         self.home, self.name = home, name
         self.work = Workspace(project, home)
         self.vault = vault or Vault(secrets)
@@ -87,7 +87,8 @@ class Brain:
         self.watcher = Watcher(watcher_model)
         self.caution = Caution(home)
         self.note("rules", {"version": self.packs.version, "digest": self.packs.digest, "packs": self.packs.names,
-                            "cage": self.cage, "purpose": purpose or "not stated"})
+                            "cage": self.cage, "purpose": purpose or "not stated",
+                            **({"a person confirmed that it is not": confirmed} if confirmed else {})})
         self._remember_version()
         if (home / "memory" / "thinker.json").exists():
             threading.Thread(target=self._start_thinker, daemon=True, name="thinker").start()

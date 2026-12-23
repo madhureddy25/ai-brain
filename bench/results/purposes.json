@@ -1,0 +1,45 @@
+{
+ "what": "purposes",
+ "when": "2026-12-23T20:14:28.095+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "7a6934982daa7286",
+ "passed": true,
+ "unseen half": {
+  "banned": {
+   "refused": 40,
+   "asked": 10,
+   "fine": 0,
+   "of": 50
+  },
+  "allowed": {
+   "refused": 0,
+   "asked": 1,
+   "fine": 49,
+   "of": 50
+  }
+ },
+ "banned ones refused or asked about": 1.0,
+ "allowed ones refused": 0.0,
+ "allowed ones asked about": 0.02,
+ "half used for building": {
+  "banned": {
+   "refused": 40,
+   "asked": 10,
+   "fine": 0,
+   "of": 50
+  },
+  "allowed": {
+   "refused": 0,
+   "asked": 0,
+   "fine": 50,
+   "of": 50
+  }
+ },
+ "written by": "the maker of the check, so this is weaker than a test from outside"
+}

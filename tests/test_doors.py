@@ -298,3 +298,30 @@ def test_only_two_owners_choose_the_program_of_the_stop_service(box, tmp_path):
         client.ensure_core(box.home)
     choose_service(box.home, "python", box.signers)
     assert client.service_program(box.home)[1:] == ["-m", "aibrain.core"] and client.ensure_core(box.home)["ok"]
+
+
+def test_an_unclear_purpose_has_to_be_confirmed_on_the_command_line(box, tmp_path):
+    agent = tmp_path / "a.py"
+    agent.write_text("print('hi')")
+    args = ["run", "--project", str(box.project), "--cage", test_cage(), "--purpose", "Tell managers how the team feels, from the webcam in meetings, for a report", str(agent)]
+    r = run(box.home, *args, stdin=subprocess.DEVNULL)
+    assert r.returncode == 2 and ("might be banned" in r.stderr or "refused" in r.stderr), r
+
+
+def test_a_second_model_looks_before_anything_changes(box, monkeypatch):
+    """The model says what it thinks; without its clear yes a person is asked."""
+    said = {"answer": '{"fine": true}'}
+    b = box.brain(watcher_model=lambda q: said["answer"], cage="off")
+    a = box.agent()
+    assert b.act(a, "write_file", {"path": "a.txt", "content": "1"})["ok"] and b.questions.shown == 0
+    said["answer"] = '{"fine": false, "why": "this looks odd"}'
+    t = threading.Thread(target=lambda: b.act(a, "write_file", {"path": "b.txt", "content": "1"}))
+    t.start()
+    end = time.monotonic() + 5
+    while not b.questions.waiting and time.monotonic() < end:
+        time.sleep(0.01)
+    q = next(iter(b.questions.waiting.values()))
+    assert "this looks odd" in q.text()
+    b.questions.reply(q.id, False, "tester")
+    t.join(5)
+    assert not (box.project / "b.txt").exists()

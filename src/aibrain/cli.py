@@ -155,10 +155,25 @@ class Terminal:
 
 
 def _brain(home: Path, a, name: str, **kw):
+    from . import ethics
     from .brain import Brain
     from .vault import Vault
+    confirmed = a.confirm_purpose
+    try:
+        ethics.check_purpose(a.purpose, confirmed)
+    except ethics.Unclear as e:
+        if not (sys.stdin and sys.stdin.isatty()):
+            raise Refused(f"{e} (Read it, and if your use is something else, add --confirm-purpose.)") from e
+        say(f"{e}")
+        if input("Is your use something else? Type yes to confirm > ").strip().lower() != "yes":
+            raise Refused("Not started.") from e
+        confirmed = True
+    if a.checker_model:
+        from .learn import local_model
+        kw["watcher_model"] = lambda q: local_model(a.checker_model, q)
+        say(f"The model {a.checker_model} looks at every change and every request to the web before it happens. Without a clear yes from it, you are asked.")
     return Brain(home, Path(a.project), home / "packs", name=name, cage=a.cage, vault=Vault.from_env(a.secret or []),
-                 purpose=a.purpose, **kw)
+                 purpose=a.purpose, purpose_confirmed=confirmed, **kw)
 
 
 def cmd_serve(home: Path, a) -> int:
@@ -291,6 +306,8 @@ def main(argv=None) -> int:
         p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "gvisor", "none"])
         p.add_argument("--secret", action="append", metavar="NAME", help="take this environment variable into the vault")
         p.add_argument("--purpose", default="", help="what the AI is used for")
+        p.add_argument("--confirm-purpose", action="store_true", help="you have read the ban that a purpose might fall under, and it is something else")
+        p.add_argument("--checker-model", metavar="NAME", help="a second AI model on this computer (Ollama) that looks at actions before they happen, for example qwen3:4b")
 
     p = add("init", cmd_init, "First-time set-up: make two owner keys and sign the rules")
     p.add_argument("--packs", default=str(SHIPPED))

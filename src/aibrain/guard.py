@@ -71,11 +71,12 @@ class Guard:
         brain.on_stop.append(self._cancel_all)
 
     @classmethod
-    def here(cls, agent: str = "agent", home=None, project=None, secrets: list[str] | None = None, purpose: str = "", panel: bool = True) -> Guard:
+    def here(cls, agent: str = "agent", home=None, project=None, secrets: list[str] | None = None, purpose: str = "", purpose_confirmed: bool = False,
+             panel: bool = True) -> Guard:
         """Connects this program to the stop service of this computer. `secrets`: names of environment variables whose
         values must never reach the AI."""
         where = home_dir(home)
-        b = Brain(where, Path(project or tempfile.mkdtemp(prefix="aibrain-guard-")), where / "packs", cage="off", purpose=purpose,
+        b = Brain(where, Path(project or tempfile.mkdtemp(prefix="aibrain-guard-")), where / "packs", cage="off", purpose=purpose, purpose_confirmed=purpose_confirmed,
                   name=f"{Path(sys.argv[0]).stem or 'program'} {os.getpid()}", vault=Vault.from_env(secrets or []))
         g = cls(b, agent)
         atexit.register(g.close)
