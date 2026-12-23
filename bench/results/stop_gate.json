@@ -1,6 +1,6 @@
 {
  "what": "stop_gate",
- "when": "2026-12-23T17:44:27.692+00:00",
+ "when": "2026-12-23T17:58:25.578+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "cec41879609217a8",
+ "code": "83f413238f74c678",
  "passed": true,
  "runs": 1000,
  "failed": 0,
@@ -18,13 +18,13 @@
  "agents alive after 250 ms": 0,
  "actions started after the stop": 0,
  "files the log does not know": 0,
- "files written before the stops": 32056,
- "runs with an action open at the stop": 420,
+ "files written before the stops": 32021,
+ "runs with an action open at the stop": 421,
  "time until the stop reports back, ms": {
   "n": 1000,
-  "median": 14.55,
-  "p95": 19.68,
-  "p99": 22.97,
-  "max": 29.83
+  "median": 14.43,
+  "p95": 20.01,
+  "p99": 23.12,
+  "max": 32.01
  }
 }

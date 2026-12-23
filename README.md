@@ -54,10 +54,10 @@ On 23 December 2026, in a Linux virtual machine (AMD Ryzen 5 7235HS, 4 cores). N
 
 | Test | Result |
 | --- | --- |
-| Kill a program that ignores every stop, 1,000 times | 0 actions got through. The stop reports back in 15 ms (median), 30 ms at worst |
-| One stop for 100 agents, 5 times | All gone within 336 ms, 0 late actions |
-| Freeze the brain or the stop service, 120 times | 0 actions after the cut-off; slowest cut-off 1.61 s |
-| 9,250 ordinary actions | 0 wrongly refused, 2.1 ms extra for each |
+| Kill a program that ignores every stop, 1,000 times | 0 actions got through. The stop reports back in 14 ms (median), 32 ms at worst |
+| One stop for 100 agents, 5 times | All gone within 330 ms, 0 late actions |
+| Freeze the brain or the stop service, 120 times | 0 actions after the cut-off; slowest cut-off 1.54 s |
+| 9,250 ordinary actions | 0 wrongly refused, 2.0 ms extra for each |
 | Risky commands caught by the second checker | 7 % with fixed patterns, 99.7 % after practice, on made-up examples of known kinds. **Only 45 % for kinds it never practised** |
 | 1,000 simulated drives with a reckless planner | 0 crashes with the shield, 1,000 without |
 

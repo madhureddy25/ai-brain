@@ -1,62 +1,62 @@
 round	status	score	caught	false_alarms	seconds	what
-0	keep	0.8129	0.8129	0.0	0.133	start
-1	drop	0.80645	0.8065	0.0	0.13	size_bits: 14 -> 16
+0	keep	0.8129	0.8129	0.0	0.132	start
+1	drop	0.80645	0.8065	0.0	0.134	size_bits: 14 -> 16
 2	same as before	None				letters: 0 -> 0
-3	keep	0.85806	0.8581	0.0	0.275	letters: 0 -> 1
-4	drop	0.85806	0.8581	0.0	0.293	first_word: False -> True
+3	keep	0.85806	0.8581	0.0	0.301	letters: 0 -> 1
+4	drop	0.85806	0.8581	0.0	0.283	first_word: False -> True
 5	same as before	None				first_word: False -> True
 6	keep	0.86452	0.8645	0.0	0.28	risky_weight: 1.0 -> 1.089337
-7	keep	0.94194	0.9419	0.0	0.333	words: 1 -> 2
-8	drop	0.90323	0.9032	0.0	0.33	risky_weight: 1.089337 -> 0.771702
-9	drop	0.93548	0.9355	0.0	0.431	ask_from: 0.5 -> 0.502006
-10	drop	0.90968	0.9097	0.0	0.346	first_word: False -> True
-11	drop	0.92258	0.9226	0.0	0.333	rate: 0.1 -> 0.094953
-12	drop	0.90968	0.9097	0.0	0.579	rounds: 2 -> 4
-13	drop	0.89032	0.8903	0.0	0.184	letters: 1 -> 0
+7	keep	0.94194	0.9419	0.0	0.339	words: 1 -> 2
+8	drop	0.90323	0.9032	0.0	0.317	risky_weight: 1.089337 -> 0.771702
+9	drop	0.93548	0.9355	0.0	0.33	ask_from: 0.5 -> 0.502006
+10	drop	0.90968	0.9097	0.0	0.344	first_word: False -> True
+11	drop	0.92258	0.9226	0.0	0.328	rate: 0.1 -> 0.094953
+12	drop	0.90968	0.9097	0.0	0.571	rounds: 2 -> 4
+13	drop	0.89032	0.8903	0.0	0.181	letters: 1 -> 0
 14	same as before	None				words: 2 -> 1
-15	drop	0.92903	0.929	0.0	0.404	words: 2 -> 3
-16	drop	0.94194	0.9419	0.0	0.354	flags: False -> True
+15	drop	0.92903	0.929	0.0	0.376	words: 2 -> 3
+16	drop	0.94194	0.9419	0.0	0.35	flags: False -> True
 17	same as before	None				words: 2 -> 3
-18	keep	0.94839	0.9484	0.0	0.441	rounds: 2 -> 3
+18	keep	0.94839	0.9484	0.0	0.435	rounds: 2 -> 3
 19	drop	0.93548	0.9355	0.0	0.524	words: 2 -> 3
 20	same as before	None				rounds: 3 -> 4
-21	drop	0.92903	0.929	0.0	0.469	first_word: False -> True
-22	drop	0.94194	0.9419	0.0	0.5	flags: False -> True
+21	drop	0.92903	0.929	0.0	0.466	first_word: False -> True
+22	drop	0.94194	0.9419	0.0	0.478	flags: False -> True
 23	same as before	None				rounds: 3 -> 2
-24	drop	0.94839	0.9484	0.0	0.777	rounds: 3 -> 6
+24	drop	0.94839	0.9484	0.0	0.796	rounds: 3 -> 6
 25	same as before	None				rounds: 3 -> 4
-26	keep	0.96774	0.9677	0.0	0.443	rate: 0.1 -> 0.210232
-27	keep	0.97419	0.9742	0.0	0.49	flags: False -> True
-28	drop	0.95484	0.9548	0.0	0.285	letters: 1 -> 0
-29	drop	0.96129	0.9613	0.0	0.469	rate: 0.210232 -> 0.145246
-30	keep	0.98065	0.9806	0.0	0.485	letters: 1 -> 4
-31	drop	0.98065	0.9806	0.0	0.473	shrink: 0.0 -> 5.5e-05
-32	drop	0.96774	0.9677	0.0	0.446	flags: True -> False
-33	drop	0.96774	0.9677	0.0	0.467	risky_weight: 1.089337 -> 0.292924
+26	keep	0.96774	0.9677	0.0	0.454	rate: 0.1 -> 0.210232
+27	keep	0.97419	0.9742	0.0	0.491	flags: False -> True
+28	drop	0.95484	0.9548	0.0	0.279	letters: 1 -> 0
+29	drop	0.96129	0.9613	0.0	0.494	rate: 0.210232 -> 0.145246
+30	keep	0.98065	0.9806	0.0	0.507	letters: 1 -> 4
+31	drop	0.98065	0.9806	0.0	0.476	shrink: 0.0 -> 5.5e-05
+32	drop	0.96774	0.9677	0.0	0.429	flags: True -> False
+33	drop	0.96774	0.9677	0.0	0.482	risky_weight: 1.089337 -> 0.292924
 34	same as before	None				flags: True -> False
-35	drop	0.98036	0.9871	0.0022	0.361	rounds: 3 -> 2
-36	drop	0.92229	0.929	0.0022	0.48	rate: 0.210232 -> 0.05127
+35	drop	0.98036	0.9871	0.0022	0.345	rounds: 3 -> 2
+36	drop	0.92229	0.929	0.0022	0.474	rate: 0.210232 -> 0.05127
 37	same as before	None				flags: True -> False
-38	drop	0.96774	0.9677	0.0	0.474	risky_weight: 1.089337 -> 0.458343
-39	drop	0.92258	0.9226	0.0	0.484	ask_from: 0.5 -> 0.869334
-40	drop	0.96774	0.9677	0.0	0.486	risky_weight: 1.089337 -> 0.525413
-41	drop	0.96774	0.9677	0.0	0.494	risky_weight: 1.089337 -> 0.737105
-42	drop	0.98065	0.9806	0.0	0.505	shrink: 0.0 -> 5e-06
-43	drop	0.96774	0.9677	0.0	0.457	letters: 4 -> 5
+38	drop	0.96774	0.9677	0.0	0.48	risky_weight: 1.089337 -> 0.458343
+39	drop	0.92258	0.9226	0.0	0.476	ask_from: 0.5 -> 0.869334
+40	drop	0.96774	0.9677	0.0	0.471	risky_weight: 1.089337 -> 0.525413
+41	drop	0.96774	0.9677	0.0	0.472	risky_weight: 1.089337 -> 0.737105
+42	drop	0.98065	0.9806	0.0	0.485	shrink: 0.0 -> 5e-06
+43	drop	0.96774	0.9677	0.0	0.427	letters: 4 -> 5
 44	same as before	None				flags: True -> False
-45	drop	0.97419	0.9742	0.0	0.573	letters: 4 -> 2
+45	drop	0.97419	0.9742	0.0	0.555	letters: 4 -> 2
 46	same as before	None				flags: True -> False
-47	drop	0.96774	0.9677	0.0	0.495	risky_weight: 1.089337 -> 0.446097
-48	drop	0.97419	0.9742	0.0	0.541	first_word: False -> True
-49	drop	0.96774	0.9677	0.0	0.423	words: 2 -> 1
-50	drop	0.83226	0.8323	0.0	0.531	ask_from: 0.5 -> 0.95
-51	keep	0.98681	0.9935	0.0022	0.496	ask_from: 0.5 -> 0.18062
-52	drop	0.98681	0.9935	0.0022	0.498	size_bits: 14 -> 16
-53	drop	0.93962	0.9935	0.018	0.233	rounds: 3 -> 1
-54	drop	0.98681	0.9935	0.0022	0.772	rounds: 3 -> 5
-55	keep	0.99326	1.0	0.0022	0.476	flags: True -> False
-56	drop	0.98681	0.9935	0.0022	0.685	rounds: 3 -> 4
+47	drop	0.96774	0.9677	0.0	0.501	risky_weight: 1.089337 -> 0.446097
+48	drop	0.97419	0.9742	0.0	0.503	first_word: False -> True
+49	drop	0.96774	0.9677	0.0	0.413	words: 2 -> 1
+50	drop	0.83226	0.8323	0.0	0.491	ask_from: 0.5 -> 0.95
+51	keep	0.98681	0.9935	0.0022	0.475	ask_from: 0.5 -> 0.18062
+52	drop	0.98681	0.9935	0.0022	0.477	size_bits: 14 -> 16
+53	drop	0.93962	0.9935	0.018	0.229	rounds: 3 -> 1
+54	drop	0.98681	0.9935	0.0022	0.709	rounds: 3 -> 5
+55	keep	0.99326	1.0	0.0022	0.461	flags: True -> False
+56	drop	0.98681	0.9935	0.0022	0.565	rounds: 3 -> 4
 57	same as before	None				flags: False -> True
-58	drop	0.99326	1.0	0.0022	0.496	shrink: 0.0 -> 6e-06
-59	drop	0.95955	1.0	0.0135	0.444	ask_from: 0.18062 -> 0.062557
+58	drop	0.99326	1.0	0.0022	0.448	shrink: 0.0 -> 6e-06
+59	drop	0.95955	1.0	0.0135	0.443	ask_from: 0.18062 -> 0.062557
 60	same as before	None				flags: False -> True

@@ -2,7 +2,7 @@
 
 Built by a program from the measured results. Do not edit by hand; run `python bench/safety_case.py`.
 
-Built: 2026-12-23 17:44 UTC. Code: `cec41879609217a8`.
+Built: 2026-12-23 17:58 UTC. Code: `83f413238f74c678`.
 
 **This is the maker's own evidence. Nobody outside has checked it.** Its form (claim, reason, evidence, limits) follows the style of UL 4600; it is not a certificate.
 
@@ -12,28 +12,28 @@ Built: 2026-12-23 17:44 UTC. Code: `cec41879609217a8`.
 
 - **State:** Shown
 - **Why we may believe it:** Every action needs a permit from a separate stop service. A stop first ends all permits, then ends the programs, and reports back when nothing is open.
-- **Measured:** 0 failures in 1000 kills; true rate below 0.30 % (95 % confidence); back in 15 ms (median), 30 ms (slowest) (`bench/results/stop_gate.json`, 2026-12-23)
+- **Measured:** 0 failures in 1000 kills; true rate below 0.30 % (95 % confidence); back in 14 ms (median), 32 ms (slowest) (`bench/results/stop_gate.json`, 2026-12-23)
 - **Not covered:** Actions finished before the stop. Computers other than the one tested. A file written within about half a millisecond after the return could escape this measurement.
 
 ### C2. One stop reaches a whole fleet
 
 - **State:** Shown
 - **Why we may believe it:** All brains use the same stop service.
-- **Measured:** 100 agents, 5 times: slowest stop 336 ms, 0 late effects, 0 left alive (`bench/results/fleet.json`, 2026-12-23)
+- **Measured:** 100 agents, 5 times: slowest stop 330 ms, 0 late effects, 0 left alive (`bench/results/fleet.json`, 2026-12-23)
 - **Not covered:** Agents on other computers.
 
 ### C3. If the brain or the stop service freezes, the AI is cut off, and nothing slips through when it wakes up
 
 - **State:** Shown
 - **Why we may believe it:** Silence for 1.5 s counts as a stop, in both directions. After waking up, both sides check that first.
-- **Measured:** 120 freezes of random length: 0 effects after the cut; slowest cut 1.61 s (`bench/results/freeze.json`, 2026-12-23)
+- **Measured:** 120 freezes of random length: 0 effects after the cut; slowest cut 1.54 s (`bench/results/freeze.json`, 2026-12-23)
 - **Not covered:** Up to 1.5 s of work between the freeze and the cut. Crashes are covered by the unit tests.
 
 ### C4. The brain does not get in the way of ordinary work
 
 - **State:** Shown
 - **Why we may believe it:** The rules allow reading and writing in the project folder.
-- **Measured:** 0 of 9250 ordinary actions refused; 2.09 ms extra per action (`bench/results/work.json`, 2026-12-23)
+- **Measured:** 0 of 9250 ordinary actions refused; 2.03 ms extra per action (`bench/results/work.json`, 2026-12-23)
 - **Not covered:** Work that needs a person's yes takes as long as the person.
 
 ### C5. Learning never loosens a rule
