@@ -16,6 +16,10 @@ class Refused(Exception):
     """Someone in charge said no. The text is safe to show to the agent."""
 
 
+class Stopped(Refused):
+    """The answer is no because everything is stopped, not because of this one request."""
+
+
 def canon(obj) -> bytes:
     """One exact byte form per value, so that hashes and signatures are stable."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")

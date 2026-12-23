@@ -21,7 +21,7 @@ from .packs import ALLOW, ASK, Decision
 from .util import Refused, atomic_write, canon, now_iso, read_json
 
 BASE = Path(__file__).with_name("caution_base.json")
-WATCHED = {"write_file", "edit_file", "delete_file", "run", "get", "ask_model", "remember"}
+WATCHED = {"write_file", "edit_file", "delete_file", "run", "get", "ask_model", "remember", "plugged:change", "plugged:send"}
 SILENCE = 0.1               # doing nothing after an action counts as a tenth of a yes
 KEEP, ENOUGH_YES = 3000, 8
 NO_OPINION = -2.0           # where the model for files starts: about one chance in eight, far below the point of asking

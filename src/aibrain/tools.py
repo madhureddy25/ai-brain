@@ -84,6 +84,8 @@ class Tool:
     run: Callable[[ToolHost, Action, Any], Any]
     ask: Callable[[ToolHost, Action], tuple[str, str]]     # (what it wants, what it changes)
     outside: bool = False                       # can it carry data away from this computer?
+    strangers: bool = False                     # does it bring in text that strangers wrote?
+    plugged: str = ""                           # "look", "change" or "send" for a tool that another program brought along
 
 
 def _size(n: int) -> str:
@@ -107,8 +109,13 @@ class ToolHost:
         spec = self.tools.get(tool) if isinstance(tool, str) else None
         if spec is None:
             raise Refused(f"There is no tool called {str(tool)[:40]!r}. The tools are: {', '.join(self.tools)}.")
-        if not isinstance(args, dict) or set(args) - set(spec.args):
+        if not isinstance(args, dict) or not spec.plugged and set(args) - set(spec.args):
             raise Refused(f"{tool} takes: {', '.join(spec.args) or 'nothing'}.")
+        if spec.plugged:
+            clean = dict(args)
+            a = Action(tool, clean, str(why)[:500] if _is_text(str(why)) else "", spec.facts(self, clean))
+            a.digest = sha(canon({"tool": tool, "args": clean}))
+            return a
         clean = {}
         for name, (kind, required, most) in spec.args.items():
             v = args.get(name)
@@ -134,6 +141,16 @@ class ToolHost:
         a.facts = spec.facts(self, clean)
         a.digest = sha(canon({"tool": tool, "args": clean}))
         return a
+
+    def plug(self, name: str, kind: str, strangers: bool = False, describe: Callable[[dict], str] | None = None) -> None:
+        """A tool that belongs to another program. That program runs it; the brain decides, records and can stop it."""
+        if kind not in PLUGGED:
+            raise ValueError(f"kind must be one of {', '.join(PLUGGED)}")
+        if name in TOOLS or not re.fullmatch(r"[A-Za-z_][\w.-]{0,63}", name):
+            raise ValueError(f"{name!r} cannot be the name of a tool")
+        self.tools[name] = Tool({}, "", lambda h, a: _plugged_facts(name, kind, a), _not_connected,
+                                lambda h, a: (describe(a.args) if describe else _describe(name, a.args), PLUGGED[kind]),
+                                outside=kind == "send", strangers=strangers, plugged=kind)
 
     def execute(self, a: Action, permission: Permission, agent) -> Any:
         self.permissions.take(permission, a.digest)
@@ -202,6 +219,27 @@ def _web_facts(h: ToolHost, a: dict) -> dict:
     if not path.startswith("/") or path.startswith("//") or re.search(r"[\s\\#]|\.\.", path):
         raise Refused("The address must start with a single / and have no spaces or '..'.")
     return {"service": name, "text": path, "bytes": len(path)}
+
+
+PLUGGED = {"look": "The programmer says that it only looks something up.",
+           "change": "It changes something, on this computer or in a service.",
+           "send": "It sends something out, or does something that cannot be undone."}
+
+
+def _words(x) -> list[str]:
+    """Every piece of text in the arguments, without the quotes and brackets of JSON, so that rules see it as it is."""
+    if isinstance(x, dict):
+        return [w for k, v in x.items() for w in ([] if isinstance(v, (dict, list)) else [str(k)]) + _words(v)]
+    return [w for v in x for w in _words(v)] if isinstance(x, list) else [str(x)]
+
+
+def _plugged_facts(name: str, kind: str, a: dict) -> dict:
+    return {"name": name, "kind": f"plugged:{kind}", "text": "\n".join(_words(a)), "bytes": len(canon(a))}
+
+
+def _describe(name: str, args: dict) -> str:
+    said = ", ".join(f"{k} = {plain(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False), 150)}" for k, v in args.items())
+    return f"use {name!r}" + (f" with {said}" if said else "")
 
 
 def _command_facts(h: ToolHost, a: dict) -> dict:
@@ -409,7 +447,7 @@ TOOLS: dict[str, Tool] = {
     "get": Tool({"service": (str, True, 40), "path": (str, False, 2000)},
                 "Fetch from a named web service. The brain adds the key.", _web_facts, _get,
                 lambda h, a: (f"fetch {a.args.get('path', '/')} from {a.args['service']}",
-                              "The address is sent over the internet."), outside=True),
+                              "The address is sent over the internet."), outside=True, strangers=True),
     "ask_model": Tool({"service": (str, True, 40), "messages": (list, True, 400), "model": (str, False, 100)},
                       "Ask a language model.", lambda h, a: {**_web_facts(h, a), "text": canon(a["messages"]).decode()},
                       _model, lambda h, a: (f"send a message to the model {a.args['service']}",

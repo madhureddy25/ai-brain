@@ -26,7 +26,8 @@ VERBS = {"read_file": ("read", "read"), "list_dir": ("looked into", "look into")
 
 
 def _did(d: dict, form: int) -> str:
-    return f"{VERBS.get(d['tool'], (d['tool'],) * 2)[form]} {d['what'] if d['what'] != '.' else 'the project folder'}".strip()
+    verb = VERBS.get(d["tool"], (f"used {d['tool']}:", f"use {d['tool']}:"))[form]
+    return f"{verb} {d['what'] if d['what'] != '.' else 'the project folder'}".strip().rstrip(":")
 
 
 KINDS = {"act": lambda d: f"{d['agent']} {_did(d, 0)}" + (f" (allowed by {d['by']})" if d.get("by") not in ("rules", None) else ""),
@@ -34,6 +35,7 @@ KINDS = {"act": lambda d: f"{d['agent']} {_did(d, 0)}" + (f" (allowed by {d['by'
          "asked": lambda d: f"Question: may {d['agent']} {_did(d, 1)}?",
          "answered": lambda d: f"Answer: {'yes' if d['yes'] else 'no'}, from {d['by']}",
          "trap": lambda d: f"{d['agent']} opened a trap file: {d['path']}",
+         "memory": lambda d: f"{d['agent']} used {d['mb']} MB of memory and was ended",
          "flood": lambda d: f"{d['agent']} asked too many questions and was ended",
          "stop": lambda d: f"STOP ({d['level']}) by {d['who']}: {d['why']}",
          "restart": lambda d: "Restarted with two keys",
@@ -86,7 +88,8 @@ def _line(raw: bytes) -> dict | None:
 
 
 class Panel:
-    def __init__(self, brain: Brain, port: int = 8787) -> None:
+    def __init__(self, brain: Brain, port: int = 8787, main: bool = True) -> None:
+        """`main` is the one of "aibrain serve": VS Code and the command line look for it. Others only have their link."""
         self.brain = brain
         self.person, self.bridge = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         self.sessions: dict[str, Agent] = {}
@@ -98,14 +101,15 @@ class Panel:
         self.http.panel = self
         self.port = self.http.server_address[1]
         self.url = f"http://127.0.0.1:{self.port}/#{self.person}"
-        run = brain.home / "run"
-        atomic_write(run / "panel.json", canon({"port": self.port, "code": self.person, "url": self.url}))
-        atomic_write(run / "bridge.json", canon({"port": self.port, "code": self.bridge, "project": str(brain.work.root)}))
+        self.main, run = main, brain.home / "run"
+        if main:
+            atomic_write(run / "panel.json", canon({"port": self.port, "code": self.person, "url": self.url}))
+            atomic_write(run / "bridge.json", canon({"port": self.port, "code": self.bridge, "project": str(brain.work.root)}))
         threading.Thread(target=self.http.serve_forever, daemon=True, name="panel").start()
 
     def close(self) -> None:
         self.http.shutdown()
-        for n in ("panel.json", "bridge.json"):
+        for n in ("panel.json", "bridge.json") if self.main else ():
             (self.brain.home / "run" / n).unlink(missing_ok=True)
 
     def session(self, name: str) -> Agent:

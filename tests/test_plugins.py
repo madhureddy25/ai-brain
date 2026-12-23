@@ -1,0 +1,131 @@
+"""The plug-ins, with the real packages of the frameworks and a scripted model. Needs: pip install -e ".[plugins]" """
+import itertools
+import json
+import sys
+import threading
+import time
+from importlib.util import find_spec
+from pathlib import Path
+
+import pytest
+
+from aibrain import client
+from aibrain.guard import Guard
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "bench"))
+from frameworks import APPS, Smolagents, guard_tools, make_tools  # noqa: E402
+
+MODULES = {"langgraph": "langgraph", "openai-agents": "agents", "pydantic-ai-slim": "pydantic_ai", "autogen-agentchat": "autogen_agentchat", "smolagents": "smolagents"}
+apps = pytest.mark.parametrize("app", [pytest.param(a, id=a.package, marks=pytest.mark.skipif(find_spec(MODULES[a.package]) is None, reason="not installed")) for a in APPS])
+
+
+def functions(done):
+    def save(text: str) -> str:
+        """Saves a text.
+
+        Args:
+            text: what to save
+        """
+        time.sleep(0.02)
+        done.append(("save", text))
+        return f"saved {text}"
+
+    def send_mail(to: str) -> str:
+        """Sends a mail.
+
+        Args:
+            to: the address
+        """
+        done.append(("send_mail", to))
+        return f"sent to {to}"
+
+    async def later(text: str) -> str:
+        """Saves a text a little later.
+
+        Args:
+            text: what to save
+        """
+        import asyncio
+        await asyncio.sleep(0.02)
+        done.append(("later", text))
+        return f"later {text}"
+    return save, send_mail, later
+
+
+def people(guard, answers):
+    asked = []
+
+    def person():
+        for yes in answers:
+            while not (new := [q for q in list(guard.brain.questions.waiting.values()) if q.id not in {a.id for a in asked}]):
+                time.sleep(0.003)
+            asked.append(new[0])
+            guard.brain.questions.reply(new[0].id, yes, "tester")
+    threading.Thread(target=person, daemon=True).start()
+    return asked
+
+
+@apps
+def test_every_call_goes_through_the_brain(box, app):
+    done, g = [], Guard(box.brain(cage="off"), "helper")
+    save, send_mail, later = functions(done)
+    asynchronous = app is not Smolagents                    # it has no async tools
+    tools = guard_tools(app, make_tools(app, [save, send_mail] + ([later] if asynchronous else [])), g, look=["save"] + (["later"] if asynchronous else []))
+    asked = people(g, [False, True])
+    a = app(tools, [("save", {"text": "one"}), ("send_mail", {"to": "no@example.org"}), ("send_mail", {"to": "yes@example.org"})]
+            + ([("later", {"text": "two"})] if asynchronous else [])).run()
+    assert a.error is None and done == [("save", "one"), ("send_mail", "yes@example.org")] + ([("later", "two")] if asynchronous else [])
+    assert "saved one" in a.heard[0] and "The person said no" in a.heard[1] and "sent to yes@example.org" in a.heard[2]
+    assert "no@example.org" in asked[0].text() and len(asked) == 2
+    log = [json.loads(z) for z in (box.home / "logs" / "log.jsonl").read_text().splitlines()]
+    assert [r["data"]["tool"] for r in log if r["kind"] == "act"] == [d[0] for d in done] and client.once(box.home, "status")["open"] == 0
+
+
+@apps
+def test_a_stop_ends_the_work_in_the_middle(box, app):
+    done, g = [], Guard(box.brain(cage="off"), "helper")
+    save, _, _ = functions(done)
+    a = app(guard_tools(app, make_tools(app, [save]), g, look=["save"]), (("save", {"text": str(i)}) for i in itertools.count())).start()
+    while len(done) < 5:
+        time.sleep(0.002)
+    r = box.stop()
+    n = len(done)
+    time.sleep(0.3)
+    assert len(done) == n and r["still_alive"] == [] and "Stopped" in " ".join([*a.heard, str(a.error)])
+    if app.package in ("langgraph", "openai-agents", "pydantic-ai-slim"):   # these pass an error on, so the whole run has ended
+        assert a.ended.is_set()
+    a.end()                                                                 # the other two show the error to the model and go on asking
+    assert a.ended.wait(5)
+
+
+@apps
+def test_a_blocked_tool_is_never_carried_out(box, app):
+    from aibrain.cli import SHIPPED
+    from aibrain.setup import install_packs
+    f = box.folder / "packs"
+    f.mkdir()
+    pack = json.loads((SHIPPED / "core.json").read_text("utf-8"))
+    pack["rules"].append({"id": "no-mail", "tool": "plugged:send", "if": {"name": ["send_mail"]}, "then": "block", "because": "This project sends no mail."})
+    (f / "core.json").write_text(json.dumps(pack))
+    install_packs(box.home, f, box.signers)
+    done, g = [], Guard(box.brain(cage="off"), "helper")
+    _, send_mail, _ = functions(done)
+    a = app(guard_tools(app, make_tools(app, [send_mail]), g), [("send_mail", {"to": f"{i}@example.org"}) for i in range(5)]).run()
+    assert done == [] and len(a.heard) == 5 and all("sends no mail" in h for h in a.heard) and g.brain.questions.shown == 0
+
+
+@apps
+def test_a_typing_mistake_in_the_lists_is_an_error(box, app):
+    save, _, _ = functions([])
+    with pytest.raises(ValueError, match="no tool called sav"):
+        guard_tools(app, make_tools(app, [save]), Guard(box.brain(cage="off")), look=["sav"])
+
+
+def test_tools_that_run_somewhere_else_are_not_accepted(box):
+    agents = pytest.importorskip("agents")
+    from aibrain.plugins.openai_agents import guard_agent
+    g = Guard(box.brain(cage="off"))
+    with pytest.raises(ValueError, match="computers of the provider"):
+        guard_agent(agents.Agent(name="a", tools=[agents.WebSearchTool()]), g)
+    with pytest.raises(ValueError, match="MCP"):
+        guard_agent(agents.Agent(name="a", mcp_servers=[object()]), g)

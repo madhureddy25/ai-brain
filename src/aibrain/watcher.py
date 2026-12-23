@@ -46,12 +46,12 @@ class Watcher:
     def look(self, tool: str, facts: dict, why: str, so_far: Decision) -> Decision:
         text = str(facts.get("text", ""))
         out = so_far
-        if tool in ("write_file", "edit_file", "run"):
+        if tool in ("write_file", "edit_file", "run", "plugged:change", "plugged:send"):
             flat = _BLANKS.sub(" ", text)
             for tier, name, rx, because in _COMPILED:
                 if rx.search(flat):
                     out = out.stricter(Decision(tier, f"watcher/{name}", because))
-        if self.model and out.tier == ALLOW and tool in ("write_file", "edit_file", "get"):
+        if self.model and out.tier == ALLOW and tool in ("write_file", "edit_file", "get", "plugged:change", "plugged:send"):
             out = out.stricter(self._second_opinion(tool, text, why))
         return out
 

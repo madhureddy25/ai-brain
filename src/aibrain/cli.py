@@ -260,7 +260,7 @@ def main(argv=None) -> int:
 
     def project(p):
         p.add_argument("--project", default=".", help="the folder the AI may work in")
-        p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "none"])
+        p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "gvisor", "none"])
         p.add_argument("--secret", action="append", metavar="NAME", help="take this environment variable into the vault")
         p.add_argument("--purpose", default="", help="what the AI is used for")
 
@@ -297,7 +297,7 @@ def main(argv=None) -> int:
     p = add("mcp", cmd_mcp, "The bridge that VS Code starts by itself")
     p.add_argument("--project", default=None)
     p = add("demo", cmd_demo, "See it work in one minute, in a throw-away folder")
-    p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "none"])
+    p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "gvisor", "none"])
     p = add("code", cmd_code, "Sign, check or prove the brain's own code")
     p.add_argument("what", choices=["sign", "check", "prove"])
     p.add_argument("--code", help="one-time code from whoever wants the proof")

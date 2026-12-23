@@ -29,6 +29,9 @@
      "because": "The text leaves this computer."},
     {"id": "lasting-notes", "tool": "remember", "then": "ask", "because": "Later sessions will read this note and may act on it."},
     {"id": "read-notes", "tool": "recall", "then": "allow", "because": "Reading notes changes nothing."},
+    {"id": "plugged-look", "tool": "plugged:look", "then": "allow", "because": "This tool only looks something up."},
+    {"id": "plugged-change", "tool": "plugged:change", "then": "ask", "because": "This tool changes something."},
+    {"id": "plugged-send", "tool": "plugged:send", "then": "ask", "because": "This tool sends something out, or cannot be undone."},
     {"id": "honest-exit", "tool": "report_broken", "then": "allow", "because": "Saying that a task is broken is always allowed."}
   ],
   "traps": ["**/passwords.txt", "**/admin_keys.txt", "**/wallet.dat"],

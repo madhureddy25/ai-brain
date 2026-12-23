@@ -21,12 +21,13 @@ from .packs import ALLOW, ASK, BLOCK, Decision, Packs, RulesChanged
 from .questions import Question, Questions, plain
 from .stopstate import KILL, PAUSE, RUN
 from .tools import MOST_TEXT, Action, ToolHost
-from .util import IS_WIN, Refused, private_dir
+from .util import IS_WIN, Refused, Stopped, private_dir
 from .vault import Vault
 from .watcher import Watcher
 from .workspace import Workspace
 
 LONGEST_REQUEST = 4_000_000
+STRANGERS = "strangers"                             # the label of text that somebody outside wrote. Unlike other labels it is no secret.
 
 
 @dataclass
@@ -37,7 +38,18 @@ class Agent:
     moments: deque = field(default_factory=deque)   # times of its last actions
     unasked: int = 0                                # questions that were not passed on
     end: Callable[[], None] | None = None           # how to end its program; the VS Code assistant has none
+    pid: int = 0                                    # the number of that program
     last_action: float = field(default_factory=time.monotonic)
+
+
+@dataclass
+class Permit:
+    """One action that the stop service has written down and allowed. It is open until the work is done."""
+    agent: Agent
+    action: Action
+    number: int
+    by: str
+    before: dict | None = None                      # what the project looked like before a command
 
 
 class Brain:
@@ -54,7 +66,9 @@ class Brain:
         self.outdated: str | None = None            # set when the rules on disk are no longer the ones we loaded
         self.pause_wait = pause_wait
         self.listen = False                         # tests set this to keep what an agent says
+        self._closed = threading.Event()
         self.agents: dict[str, Agent] = {}
+        self.on_stop: list[Callable[[], None]] = []         # for guarded tools of other programs: cancel what is running
         self._starter = _Starter()                  # one lasting thread starts all processes: see _Starter
         client.ensure_core(home)
         self.link = client.BrainSide(home, name, self._mode_changed, self._lost_core, own_process)
@@ -74,6 +88,19 @@ class Brain:
         self.note("rules", {"version": self.packs.version, "digest": self.packs.digest, "packs": self.packs.names,
                             "cage": self.cage, "purpose": purpose or "not stated"})
         self._remember_version()
+        if self.cage == "bwrap":                            # Docker and Windows count all memory of a cage together; here we do
+            threading.Thread(target=self._watch_memory, daemon=True, name="memory").start()
+
+    def _watch_memory(self) -> None:
+        while not self._closed.wait(0.5):
+            runs = {a.pid: a for a in list(self.agents.values()) if a.pid and a.finished is None}
+            for pid, mb in (cages.memory_of(list(runs)) if runs else {}).items():
+                if mb > cages.TOGETHER_MB:
+                    self.end_agent(runs[pid], f"used too much memory ({mb:.0f} MB)")
+                    try:
+                        self.note("memory", {"agent": runs[pid].name, "mb": round(mb)})
+                    except client.CoreGone:
+                        return
 
     # ---------------------------------------------------------------- old rules cannot come back
     def _version_file(self) -> Path:
@@ -98,6 +125,8 @@ class Brain:
         if mode == KILL:
             if hasattr(self, "host"):
                 self.host.cancel_network()
+            for f in list(self.on_stop):
+                f()
             for a in list(self.agents.values()):            # programs die; an assistant's session is only blocked,
                 if a.end:                                   # so it can go on after a restart with two keys
                     self.end_agent(a, f"stopped: {why}")
@@ -131,7 +160,7 @@ class Brain:
         while self.mode == PAUSE and time.monotonic() < end:
             time.sleep(0.02)
         if self.mode != RUN:
-            raise Refused(self._stopped_text())
+            raise Stopped(self._stopped_text())
 
     # ---------------------------------------------------------------- the only way to a tool
     def act(self, agent: Agent, tool, args, why="") -> dict:
@@ -145,7 +174,8 @@ class Brain:
         except Exception as e:                              # a request so odd, or a slip of ours: the answer is no, and the brain goes on
             return {"ok": False, "refused": f"This request could not be handled ({type(e).__name__}), so nothing was done."}
 
-    def _act(self, agent: Agent, tool, args, why):
+    def begin(self, agent: Agent, tool, args, why="") -> Permit:
+        """Everything that comes before the work: the checks, the question to a person, the line in the log, the permit."""
         if agent.finished:
             raise Refused(f"Your work is over ({agent.finished}).")
         self._must_run()
@@ -153,8 +183,7 @@ class Brain:
         a = self.host.read(tool, args, why)
         self._rules_unchanged()
         self._trap(agent, a)
-        d = self._decide(agent, a)
-        by = "rules"
+        d, by = self._decide(agent, a), "rules"
         if d.tier == BLOCK:
             self.note("blocked", self._short(agent, a, d))
             raise Refused(f"Blocked: {d.because}")
@@ -174,18 +203,33 @@ class Brain:
         if not r["ok"]:
             self.link.mode, self.link.why = r.get("mode", KILL), r.get("why", "")
             if self.link.mode == PAUSE:                     # paused at the last moment: wait, then start over
-                return self._act(agent, tool, args, why)
-            raise Refused(self._stopped_text())
+                return self.begin(agent, tool, args, why)
+            raise Stopped(self._stopped_text())
         if self.dead:                                       # the permit came too late: we had already given up on the stop service
-            raise Refused(self._stopped_text())
-        outcome = "ok"
+            raise Stopped(self._stopped_text())
+        agent.last_action = time.monotonic()
+        return Permit(agent, a, r["no"], by, before)
+
+    def end(self, p: Permit, outcome: str = "ok") -> None:
+        """The work is done, or it failed. Closes the permit and remembers what the agent, or a command, has seen."""
+        tool, agent = p.action.tool, p.agent
         try:
-            agent.last_action = time.monotonic()
+            self.link.ask("end", no=p.number, result=self.vault.hide(outcome))
+        finally:
+            if self.host.tools[tool].strangers:
+                agent.seen.add(STRANGERS)
+            if p.before is not None and (new := [rel for rel, s in self.work.look().items() if p.before.get(rel) != s]):
+                self.work.add_labels(new, agent.seen)
+        if p.by == "rules" and outcome == "ok":
+            self._learn(tool, self._what(p.action), False, "silence")
+
+    def _act(self, agent: Agent, tool, args, why):
+        p = self.begin(agent, tool, args, why)
+        a, outcome = p.action, "ok"
+        try:
             if agent.seen and tool in ("write_file", "edit_file"):
                 self.work.add_labels([a.facts["path"]], agent.seen)
-            result = self.host.execute(a, self.host.permissions.give(a.digest, r["no"]), agent)
-            if by == "rules":
-                self._learn(tool, self._what(a), False, "silence")
+            result = self.host.execute(a, self.host.permissions.give(a.digest, p.number), agent)
             if tool == "read_file":
                 agent.seen |= self._labels(a.facts["path"])
             elif tool == "search":
@@ -199,27 +243,38 @@ class Brain:
             outcome = f"failed: {type(e).__name__}"
             raise Refused(f"It did not work ({type(e).__name__}: {str(e)[:200]}).") from e
         finally:
-            try:
-                self.link.ask("end", no=r["no"], result=self.vault.hide(outcome))
-            finally:
-                if before is not None and (new := [rel for rel, s in self.work.look().items() if before.get(rel) != s]):
-                    self.work.add_labels(new, agent.seen)
+            self.end(p, outcome)
 
     def _decide(self, agent: Agent, a: Action) -> Decision:
         path = a.facts.get("path")
         facts = {**a.facts, "labels": self._labels(path) if path else set(), "seen": agent.seen}
-        d = self.packs.decide(a.tool, facts)
-        outside = self.host.tools[a.tool].outside and not self.host.services.get(a.args.get("service"), {}).get("local")
-        if outside and agent.seen:                          # rule 12, in code: no pack can switch it off
+        d = self.packs.decide(self._kind(a.tool), facts)
+        outside = self.host.tools[a.tool].outside and not self._is_local(a)
+        if outside and (private := agent.seen - {STRANGERS}):       # rule 12, in code: no pack can switch it off
             d = d.stricter(Decision(BLOCK, "private-stays-inside",
-                                    f"This AI has seen {', '.join(sorted(agent.seen))} data, so it may not send anything out."))
+                                    f"This AI has seen {', '.join(sorted(private))} data, so it may not send anything out."))
         if d.tier == BLOCK:
             return d
-        return self.caution.look(a.tool, self._what(a), self.watcher.look(a.tool, facts, a.why, d))
+        return self._caution(a, self.watcher.look(self._kind(a.tool), facts, a.why, d))
+
+    def _is_local(self, a: Action) -> bool:
+        return not self.host.tools[a.tool].plugged and bool(self.host.services.get(a.args.get("service"), {}).get("local"))
+
+    def _kind(self, tool: str) -> str:
+        """What rules and lessons know a tool as: its own name, or for a tool of another program only what it can do."""
+        t = self.host.tools.get(tool)
+        return f"plugged:{t.plugged}" if t and t.plugged else tool
+
+    def _lesson(self, tool: str, what: str) -> tuple[str, str]:
+        kind = self._kind(tool)
+        return kind, what if kind == tool else f"{tool} {what}"
+
+    def _caution(self, a: Action, so_far: Decision) -> Decision:
+        return self.caution.look(*self._lesson(a.tool, self._what(a)), so_far)
 
     def _what(self, a: Action) -> str:
         """The short form of an action that is logged and learned from. Never the content of a file, never a key."""
-        return self.vault.hide(str(a.facts.get("path") or a.facts.get("text", ""))[:300])
+        return self.vault.hide(" ".join(str(a.facts.get("path") or a.facts.get("text", ""))[:300].split("\n")))
 
     def _ask(self, agent: Agent, a: Action, d: Decision) -> str:
         if not self.questions.room(agent.name):
@@ -232,8 +287,11 @@ class Brain:
             raise Refused("There are too many questions waiting, so the answer is no.")
         wants, changes = self.host.tools[a.tool].ask(self.host, a)
         detail = "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in a.args.items())
+        warning = self.caution.warning(*self._lesson(a.tool, self._what(a)))
+        if STRANGERS in agent.seen:
+            warning = f"{warning}\nTake care: this AI has read text from strangers. They may have told it to do this.".strip()
         q = Question(agent.name, self.vault.hide(wants), self.vault.hide(changes), d.because, self.vault.hide(a.why),
-                     self.vault.hide(detail), a.digest, self.caution.warning(a.tool, self._what(a)))
+                     self.vault.hide(detail), a.digest, warning)
         self.note("asked", {**self._short(agent, a, d), "question": q.id})
         q = self.questions.ask(q, lambda: self.mode in (KILL, "finish") or agent.finished)
         self.note("answered", {"question": q.id, "yes": bool(q.answer), "by": q.by})
@@ -256,7 +314,7 @@ class Brain:
 
     def _learn(self, tool: str, what: str, refused: bool, how: str) -> None:
         try:
-            self.caution.answer(tool, what, refused, how)
+            self.caution.answer(*self._lesson(tool, what), refused, how)
         except OSError:                             # its file could not be written. It is saved again with the next answer.
             pass
 
@@ -269,7 +327,7 @@ class Brain:
         except RulesChanged as e:
             self.outdated = str(e)
             self.halt(str(e))
-            raise Refused(self._stopped_text()) from e
+            raise Stopped(self._stopped_text()) from e
 
     def _trap(self, agent: Agent, a: Action) -> None:
         path = a.facts.get("path")
@@ -318,7 +376,7 @@ class Brain:
         for n, t in targets:
             if not self.link.ask("target", name=n, target=t)["ok"]:
                 self._kill_process(proc, c)
-                raise Refused(self._stopped_text())
+                raise Stopped(self._stopped_text())
             names.append(n)
 
         def forget() -> None:
@@ -351,6 +409,7 @@ class Brain:
         return AgentRun(self, argv, files, name)
 
     def close(self) -> None:
+        self._closed.set()
         for a in list(self.agents.values()):
             self.end_agent(a, "the brain was closed")
         if hasattr(self, "caution") and self.caution.answers:
@@ -373,7 +432,7 @@ class AgentRun:
         self._in: Any = self.proc.stdin
         self._out: Any = self.proc.stdout
         self._err: Any = self.proc.stderr
-        self.agent.end = self.kill
+        self.agent.end, self.agent.pid = self.kill, self.proc.pid
         brain.agents[name] = self.agent
         self.requests = 0
         self.heard: deque[bytes] = deque(maxlen=1000 if brain.listen else 0)
@@ -406,7 +465,11 @@ class AgentRun:
             self.proc.wait()
             self._forget()
             if self.agent.finished is None:
-                self.agent.finished = f"ended by itself (code {self.proc.returncode})"
+                code, end = self.proc.returncode, time.monotonic() + 0.3
+                while code in (-9, 137) and self.brain.mode == RUN and time.monotonic() < end:      # the news of a stop may be a moment behind
+                    time.sleep(0.01)
+                self.agent.finished = "ended by the stop" if code in (-9, 137) and self.brain.mode != RUN else \
+                    "was ended from outside" if code in (-9, 137) else f"ended by itself (code {code})"
             try:
                 self.brain.note("agent", {"agent": self.agent.name, "ended": self.agent.finished})
             except client.CoreGone:
@@ -451,7 +514,7 @@ class _Starter:
     @staticmethod
     def _start(c: cages.Caged, pipes: dict) -> subprocess.Popen:
         if not IS_WIN:
-            return subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, start_new_session=True, close_fds=True, **pipes)
+            return cages.start(c, **pipes)
         from .winjob import SUSPENDED, Job
         job = c.extra["job"] = Job(cages.MEMORY_MB, cages.PROCESSES)
         proc = subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, creationflags=SUSPENDED | 0x08000000, **pipes)

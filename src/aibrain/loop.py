@@ -72,9 +72,8 @@ class Bench:
             (here / "settings.json").write_text(json.dumps(settings), "utf-8")
             c = cages.wrap(self.cage, ["{python}", "-I", "-B", *(f"/agent/{f}" for f in ("candidate.py", "settings.json", "train.json", "questions.json"))],
                            files=here, name=f"loop-{time.perf_counter_ns()}")
-            t, flags = time.perf_counter(), {} if IS_WIN else {"start_new_session": True}
-            p = subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                 **flags)                               # type: ignore[call-overload]
+            t, pipes = time.perf_counter(), {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL}
+            p = subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, **pipes) if IS_WIN else cages.start(c, **pipes)      # type: ignore[call-overload]
             try:
                 out, _ = p.communicate(timeout=self.seconds)
             except subprocess.TimeoutExpired:

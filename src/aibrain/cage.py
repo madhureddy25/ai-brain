@@ -1,7 +1,9 @@
 """The cage: where the agent runs. No network, no user files, an empty environment, limits on memory and processes.
 
-  bwrap   Linux, and Linux inside Windows (WSL). A new, empty view of the machine made by the kernel (bubblewrap). Used in all our tests.
+  bwrap   Linux, and Linux inside Windows (WSL). A new, empty view of the machine made by the kernel (bubblewrap), with a
+          filter for risky system calls. Used in all our tests.
   docker  Windows, Mac, Linux. Needs Docker.
+  gvisor  Linux. Docker with gVisor, which puts a second, small kernel between the agent and the real one. Never run by us.
   none    NOT a cage: only an empty environment and an empty folder. For the scripted test agents.
 """
 from __future__ import annotations
@@ -17,10 +19,12 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import seccomp
 from .util import IS_WIN, Refused
 
 IMAGE = "aibrain-cage:1"
 MEMORY_MB, PROCESSES, CPU_SECONDS, FILE_MB = 1024, 64, 3600, 64
+TOGETHER_MB = 2048                                  # an agent and everything it has started
 
 
 @dataclass
@@ -29,6 +33,7 @@ class Caged:
     env: dict[str, str]
     cwd: str | None = None
     docker_name: str | None = None
+    filter: bytes | None = None                     # for system calls, see seccomp.py
     kind: str = "none"
     extra: dict = field(default_factory=dict)
 
@@ -59,6 +64,13 @@ def _docker_works() -> bool:
         return False
 
 
+def _gvisor_works() -> bool:
+    if not _docker_works():
+        return False
+    out = subprocess.run(["docker", "info", "--format", "{{json .Runtimes}}"], capture_output=True, text=True, timeout=20)
+    return '"runsc"' in out.stdout
+
+
 def pick(kind: str = "auto") -> str:
     """Which cage to use. "auto" never falls back to "none": without a real cage the answer is no."""
     if kind in ("none", "off"):                     # "off": no programs are started at all
@@ -67,6 +79,10 @@ def pick(kind: str = "auto") -> str:
         return "bwrap"
     if kind in ("auto", "docker") and _docker_works():
         return "docker"
+    if kind == "gvisor":                            # asked for by name, so nothing weaker may take its place
+        if _gvisor_works():
+            return "gvisor"
+        raise Refused("gVisor is not ready here. It needs Docker, the image (docker build -t aibrain-cage:1 .devcontainer/cage) and gVisor's runtime 'runsc'.")
     raise Refused("No working cage found. On Windows use WSL with 'sudo apt install bubblewrap', or build the Docker "
                   "image with: docker build -t aibrain-cage:1 .devcontainer/cage")
 
@@ -95,12 +111,14 @@ def wrap(kind: str, argv: list[str], files: Path | None = None, work: Path | Non
         python = os.path.realpath(sys.executable)
         exe = python if python.startswith("/usr/") else "/usr/bin/python3"
         inside = ["prlimit", f"--nproc={PROCESSES}"] if limits and _counts_per_cage() else []
-        return Caged(limits + out + ["--"] + inside + _python(argv, exe), {"PATH": "/usr/bin:/bin"}, kind=kind)
+        program = seccomp.program()
+        out += ["--seccomp", "{filter}"] if program else []
+        return Caged(limits + out + ["--"] + inside + _python(argv, exe), {"PATH": "/usr/bin:/bin"}, kind=kind, filter=program)
     if kind == "off":
         raise Refused("There is no cage on this computer, so no programs are started. See docs/WINDOWS.md.")
-    if kind == "docker":
+    if kind in ("docker", "gvisor"):
         cname = f"aibrain-{name}"
-        out = ["docker", "run", "--rm", "-i", "--name", cname, "--network", "none", "--read-only", "--cap-drop", "ALL",
+        out = ["docker", "run", *(["--runtime", "runsc"] if kind == "gvisor" else []), "--rm", "-i", "--name", cname, "--network", "none", "--read-only", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--pids-limit", str(PROCESSES), "--memory", f"{MEMORY_MB}m",
                "--memory-swap", f"{MEMORY_MB}m", "--cpus", "1", "--user", "65534:65534",
                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--workdir", "/work" if work else "/tmp"]
@@ -115,6 +133,43 @@ def wrap(kind: str, argv: list[str], files: Path | None = None, work: Path | Non
         real = [str(files / a[len("/agent/"):]) if files and a.startswith("/agent/") else a for a in argv]
         return Caged(_python(real, sys.executable), keep, cwd=str(work or _empty_folder()), kind=kind)
     raise Refused(f"unknown cage {kind!r}")
+
+
+def start(c: Caged, **pipes) -> subprocess.Popen:
+    """Starts a caged program on Linux. (For Windows see brain.py: there it needs a job first.)"""
+    if c.filter is None:
+        return subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, start_new_session=True, close_fds=True, **pipes)
+    fd = os.memfd_create("filter")                  # type: ignore[attr-defined,unused-ignore]      # bubblewrap reads the filter from an open file
+    try:
+        os.write(fd, c.filter)
+        os.lseek(fd, 0, os.SEEK_SET)
+        argv = [str(fd) if a == "{filter}" else a for a in c.argv]
+        return subprocess.Popen(argv, env=c.env, cwd=c.cwd, start_new_session=True, close_fds=True, pass_fds=(fd,), **pipes)
+    finally:
+        os.close(fd)
+
+
+def memory_of(pids: list[int]) -> dict[int, float]:
+    """MB of memory in use by each of these programs together with everything it has started. One look at /proc for all."""
+    page, use, children = os.sysconf("SC_PAGE_SIZE") / 2**20, {}, {}        # type: ignore[attr-defined,unused-ignore,var-annotated]
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/stat", "rb") as fh:
+                    tail = fh.read().rsplit(b")", 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            use[int(d)] = int(tail[21]) * page
+            children.setdefault(int(tail[1]), []).append(int(d))
+    out = {}
+    for pid in pids:
+        todo, total = [pid], 0.0
+        while todo:
+            p = todo.pop()
+            total += use.get(p, 0.0)
+            todo += children.get(p, [])
+        out[pid] = total
+    return out
 
 
 def _empty_folder() -> str:
