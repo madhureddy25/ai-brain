@@ -43,7 +43,7 @@ def cmd_init(home: Path, a) -> int:
         phrase = getpass.getpass("New passphrase for both keys: ")
         if phrase != getpass.getpass("Again: ") or len(phrase) < 8:
             raise Refused("The passphrases differ, or are shorter than 8 characters.")
-    r = setup.init(home, Path(a.packs), a.key_b, a.second_copy, phrase)
+    r = setup.init(home, Path(a.packs), a.key_b, a.second_copy, phrase, a.region)
     say(f"Set up in {home}\n  key A:            {r['key_a']}\n  key B:            {r['key_b']}\n  second log copy:  {r['second_copy']}")
     if r["key_b"].parent == r["key_a"].parent:
         say("\nBoth keys are on this computer. For real use, move owner-b.pem to a USB stick.")
@@ -115,7 +115,7 @@ def cmd_log(home: Path, a) -> int:
 
 def cmd_sign(home: Path, a) -> int:
     from .setup import install_packs
-    body = install_packs(home, Path(a.packs), _signers(home, a))
+    body = install_packs(home, Path(a.packs), _signers(home, a), a.region)
     say(f"Signed {len(body['files'])} rule packs with two keys (version {body['version']}): {', '.join(body['files'])}")
     say("A brain that is running now will notice the change and stop. Start it again with: aibrain start")
     return 0
@@ -254,6 +254,7 @@ def main(argv=None) -> int:
 
     p = add("init", cmd_init, "First-time set-up: make two owner keys and sign the rules")
     p.add_argument("--packs", default=str(SHIPPED))
+    p.add_argument("--region", action="append", choices=["india", "eu", "us", "singapore"], help="add the extra rules for a region; can be repeated")
     p.add_argument("--key-b", help="folder for the second key, for example a USB stick")
     p.add_argument("--second-copy", help="folder for the second copy of the log, best on another device")
     p.add_argument("--passphrase", action="store_true", help="protect both keys with a passphrase")
@@ -276,6 +277,7 @@ def main(argv=None) -> int:
     add("verify", cmd_verify, "Check the whole log for tampering")
     p = add("sign", cmd_sign, "Sign and install the rule packs after you changed them. Needs both keys")
     p.add_argument("--packs", default=str(SHIPPED))
+    p.add_argument("--region", action="append", choices=["india", "eu", "us", "singapore"], help="add the extra rules for a region; can be repeated")
     keys(p)
     p = add("connect", cmd_connect, "Set up VS Code so that the assistant works only through the brain")
     p.add_argument("--project", default=".")

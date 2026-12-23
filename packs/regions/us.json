@@ -1,0 +1,13 @@
+{
+  "$schema": "../pack.schema.json",
+  "pack": "us",
+  "kind": "stricter",
+  "about": "Extra care based on the NIST AI Risk Management Framework. The framework is voluntary. Our own reading, not legal advice.",
+  "sources": ["NIST AI RMF Core, Map 3.5, Measure 2.10, Manage 2.4: airc.nist.gov/airmf-resources/airmf/5-sec-core"],
+  "rules": [
+    {"id": "ssn-stays", "tool": ["get", "ask_model"], "then": "block", "if": {"text_has": ["\\b(?!000|666|9)\\d{3}-(?!00)\\d{2}-(?!0000)\\d{4}\\b"]},
+     "because": "This looks like a Social Security number, and it would leave this computer (privacy risk, Measure 2.10)."},
+    {"id": "oversight-of-outside-models", "tool": "ask_model", "then": "ask", "if": {"service_not": ["local-model"]},
+     "because": "The text goes to a model outside. Human oversight is part of the plan (Map 3.5)."}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "../pack.schema.json",
+  "pack": "singapore",
+  "kind": "stricter",
+  "about": "Extra checkpoints from Singapore's framework for agentic AI. Our own reading, not legal advice.",
+  "sources": ["IMDA, Model AI Governance Framework for Agentic AI, version 1.5 (20 May 2026), section 2.2: approval before high-stakes, irreversible or unusual actions"],
+  "rules": [
+    {"id": "sensitive-edits", "tool": ["write_file", "edit_file"], "then": "ask", "if": {"labels_any": ["private"]},
+     "because": "Changing sensitive data is a checkpoint that needs a person."},
+    {"id": "irreversible", "tool": "delete_file", "then": "ask", "because": "Deleting is a checkpoint that needs a person."},
+    {"id": "sending", "tool": ["get", "ask_model"], "then": "ask", "if": {"service_not": ["local-model"]},
+     "because": "Sending something out is a checkpoint that needs a person."}
+  ],
+  "limits": {"actions_per_minute": 300}
+}

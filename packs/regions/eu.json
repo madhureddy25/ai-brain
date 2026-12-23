@@ -1,0 +1,17 @@
+{
+  "$schema": "../pack.schema.json",
+  "pack": "eu",
+  "kind": "stricter",
+  "about": "Extra care for work in the European Union. Our own reading, not legal advice.",
+  "sources": ["GDPR, Regulation (EU) 2016/679, Articles 5, 9 and 22", "AI Act, Regulation (EU) 2024/1689, Article 14 (human oversight)"],
+  "rules": [
+    {"id": "only-what-is-needed", "tool": "read_file", "then": "ask", "if": {"labels_any": ["private"]},
+     "because": "This is personal data. Open it only if the task needs it (GDPR Article 5)."},
+    {"id": "special-data", "tool": ["read_file", "write_file", "edit_file", "delete_file"], "then": "ask",
+     "if": {"path": {"in": ["**/health/**", "**/patients/**", "**/biometric/**", "**/religion/**", "**/union/**"]}},
+     "because": "This may be sensitive data, such as health or biometrics (GDPR Article 9)."},
+    {"id": "decisions-about-people", "tool": ["write_file", "edit_file", "delete_file"], "then": "ask",
+     "if": {"path": {"in": ["**/hiring/**", "**/credit/**", "**/exams/**", "**/benefits/**", "**/insurance/**"]}},
+     "because": "This may decide something important about a person, so a person must decide (GDPR Article 22, AI Act Article 14)."}
+  ]
+}

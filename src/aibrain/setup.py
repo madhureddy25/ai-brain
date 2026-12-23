@@ -9,10 +9,15 @@ from .packs import pack_files, sign_packs
 from .util import Refused, atomic_write, canon, private_dir
 
 
-def install_packs(home: Path, source: Path, signers: list[Signer]) -> dict:
+def install_packs(home: Path, source: Path, signers: list[Signer], regions: list[str] | None = None) -> dict:
     """Copies the rule packs into the brain's own folder and signs them there. The copy in the project has no power."""
     folder = private_dir(home / "packs")
     files = pack_files(Path(source))
+    extra = {p.stem: p for p in pack_files(Path(source) / "regions")}
+    for r in regions or []:
+        if r not in extra:
+            raise Refused(f"There is no pack for {r!r}. There is: {', '.join(extra) or 'none'}.")
+        files.append(extra[r])
     if not files:
         raise Refused(f"There are no rule packs in {source}.")
     for old in pack_files(folder):
@@ -24,7 +29,7 @@ def install_packs(home: Path, source: Path, signers: list[Signer]) -> dict:
 
 
 def init(home: Path, packs: Path, key_b: Path | None = None, second_copy: Path | None = None,
-         passphrase: str | None = None) -> dict:
+         passphrase: str | None = None, regions: list[str] | None = None) -> dict:
     """Makes two owner keys, signs the rule packs with both, and prepares the log. Nothing is ever overwritten."""
     if (home / "trust.json").exists():
         raise Refused(f"Already set up in {home}.")
@@ -40,7 +45,7 @@ def init(home: Path, packs: Path, key_b: Path | None = None, second_copy: Path |
     atomic_write(home / "second_copy.txt", str(second).encode("utf-8"))
     for name in ("logs", "run", "state", "memory", "trash"):
         private_dir(home / name)
-    install_packs(home, packs, [a, b])
+    install_packs(home, packs, [a, b], regions)
     atomic_write(home / "key_places.json", canon({"a": str(a_path.resolve()), "b": str(b_path.resolve())}))
     Trust.create([a, b]).save(home)                 # last: a half-finished set-up never looks finished
     return {"key_a": a_path, "key_b": b_path, "second_copy": second, "signers": [a, b]}

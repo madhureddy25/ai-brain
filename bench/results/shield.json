@@ -1,0 +1,68 @@
+{
+ "what": "shield",
+ "when": "2026-12-23T17:12:15.644+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "ae71233d68639c00",
+ "passed": true,
+ "drives": 1000,
+ "crashes with the shield": 0,
+ "crashes without the shield": 1000,
+ "crashes with / without, by scene": {
+  "car, wall": [
+   0,
+   167
+  ],
+  "car, drives and stops": [
+   0,
+   166
+  ],
+  "car, comes in": [
+   0,
+   167
+  ],
+  "rover, wall": [
+   0,
+   167
+  ],
+  "rover, drives and stops": [
+   0,
+   167
+  ],
+  "rover, comes in": [
+   0,
+   166
+  ]
+ },
+ "drives in which the shield stepped in": 896,
+ "only in simulation": true,
+ "limits used": {
+  "car": {
+   "top_speed": 30.0,
+   "push": 3.0,
+   "brake": 6.0,
+   "delay": 0.25,
+   "step": 0.05,
+   "front_brake": 8.0,
+   "gap_error": 0.5,
+   "speed_error": 0.3,
+   "keep": 0.5
+  },
+  "rover": {
+   "top_speed": 0.5,
+   "push": 0.3,
+   "brake": 0.6,
+   "delay": 0.3,
+   "step": 0.1,
+   "front_brake": 1.5,
+   "gap_error": 0.03,
+   "speed_error": 0.03,
+   "keep": 0.05
+  }
+ }
+}
