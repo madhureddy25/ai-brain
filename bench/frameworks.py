@@ -9,8 +9,16 @@ import asyncio
 import json
 import threading
 from collections.abc import Iterable, Iterator
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
+
+
+def installed(package: str) -> bool:
+    """Looks for the package itself: a folder of ours is called "agents", like the module of the OpenAI Agents SDK."""
+    try:
+        return bool(version(package))
+    except PackageNotFoundError:
+        return False
 
 
 class App:

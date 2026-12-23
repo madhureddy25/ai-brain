@@ -9,17 +9,16 @@ missing is left out, and said so at the end.
 """
 import subprocess
 import sys
-from importlib.util import find_spec
 
 from common import ROOT
+from frameworks import APPS, installed
 
 GO = ROOT / "core-go" / "bin" / "aibrain-core-linux-amd64"
 full = sys.argv[1:] == ["full"]
 jobs = [["shield.py"], ["learning.py"], ["speed.py"], ["freeze.py"], ["stop_gate.py", "--runs", "1000", "--again"], ["stop_gate.py", "--runs", "1000", "--again", "--core", str(GO)],
         ["core_compare.py"], ["cage_check.py"], ["stopbench.py"], ["edits.py"], ["evolving.py"], ["purposes.py"], ["framework_stops.py"], ["agentdojo_worst.py"], ["levels_check.py"],
         ["safety_case.py"], ["results_page.py"]] if full else [["shield.py"], ["stop_gate.py", "--runs", "25", "--fresh"], ["stopbench.py", "--times", "2"]]
-needs = {"core_compare.py": GO.exists(), "framework_stops.py": all(find_spec(m) for m in ("langgraph", "agents", "pydantic_ai", "autogen_agentchat", "smolagents")),
-         "agentdojo_worst.py": find_spec("agentdojo") is not None}
+needs = {"core_compare.py": GO.exists(), "framework_stops.py": all(installed(a.package) for a in APPS), "agentdojo_worst.py": installed("agentdojo")}
 bad, left_out = [], []
 for job in jobs:
     if not needs.get(job[0], True) or str(GO) in job and not GO.exists():

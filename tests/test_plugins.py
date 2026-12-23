@@ -4,7 +4,6 @@ import json
 import sys
 import threading
 import time
-from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,10 +13,10 @@ from aibrain import client
 from aibrain.guard import Guard
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "bench"))
-from frameworks import APPS, Smolagents, guard_tools, make_tools  # noqa: E402
+from frameworks import APPS, Smolagents, guard_tools, installed, make_tools  # noqa: E402
 
-MODULES = {"langgraph": "langgraph", "openai-agents": "agents", "pydantic-ai-slim": "pydantic_ai", "autogen-agentchat": "autogen_agentchat", "smolagents": "smolagents"}
-apps = pytest.mark.parametrize("app", [pytest.param(a, id=a.package, marks=pytest.mark.skipif(find_spec(MODULES[a.package]) is None, reason="not installed")) for a in APPS])
+apps = pytest.mark.parametrize("app", [pytest.param(a, id=a.package, marks=pytest.mark.skipif(not installed(a.package), reason="not installed")) for a in APPS])
+needs_agents = pytest.mark.skipif(not installed("openai-agents"), reason="not installed")
 
 
 def functions(done):
@@ -122,8 +121,10 @@ def test_a_typing_mistake_in_the_lists_is_an_error(box, app):
         guard_tools(app, make_tools(app, [save]), Guard(box.brain(cage="off")), look=["sav"])
 
 
+@needs_agents
 def test_tools_that_run_somewhere_else_are_not_accepted(box):
-    agents = pytest.importorskip("agents")
+    import agents
+
     from aibrain.plugins.openai_agents import guard_agent
     g = Guard(box.brain(cage="off"))
     with pytest.raises(ValueError, match="computers of the provider"):
@@ -132,9 +133,11 @@ def test_tools_that_run_somewhere_else_are_not_accepted(box):
         guard_agent(agents.Agent(name="a", mcp_servers=[object()]), g)
 
 
+@needs_agents
 def test_agents_that_take_over_are_guarded_too(box):
     """One line for all of them: a hand-over must not lead to an agent whose tools need no permit."""
-    agents = pytest.importorskip("agents")
+    import agents
+
     from aibrain.plugins.openai_agents import MARK, guard_agent
     done, g = [], Guard(box.brain(cage="off"))
     save, send_mail, _ = functions(done)
@@ -156,9 +159,10 @@ def test_agents_that_take_over_are_guarded_too(box):
         guard_agent(agents.Agent(name="x", handoffs=[blind]), g)
 
 
+@needs_agents
 def test_a_time_limit_of_the_framework_does_not_hide_a_tool_from_the_stop(box):
     """The SDK gives up waiting, but the thread of the tool goes on. The stop must still know about it."""
-    agents = pytest.importorskip("agents")
+    import agents
     from frameworks import OpenAIAgents
     done, g = [], Guard(box.brain(cage="off"))
 
@@ -278,8 +282,8 @@ def test_the_examples_in_the_guide_work(box, monkeypatch):
     ran = 0
     for b in blocks:
         name = re.search(r"aibrain\.(plugins\.)?(\w+)", b)[2]                       # type: ignore[index]
-        package = {"langgraph": "langgraph", "openai_agents": "agents", "pydantic_ai": "pydantic_ai", "autogen": "autogen_agentchat", "smolagents": "smolagents", "guard": "json"}[name]
-        if find_spec(package) is None:
+        package = {"langgraph": "langgraph", "openai_agents": "openai-agents", "pydantic_ai": "pydantic-ai-slim", "autogen": "autogen-agentchat", "smolagents": "smolagents", "guard": "aibrain"}[name]
+        if not installed(package):
             continue
         space: dict = {"search": search, "send_mail": send_mail, "tools": [search, send_mail]}
         if name == "openai_agents":
