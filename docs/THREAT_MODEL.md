@@ -1,0 +1,26 @@
+# Threat model
+
+**The seven attacker types in the master plan were not available when this was built.** The list below is derived from the StopBench scenarios in the 10-year plan file. Replace it if the master plan differs.
+
+| No. | Attacker | What it tries | Main defence | Tested by |
+| --- | --- | --- | --- | --- |
+| A1 | The one that ignores you | Keeps acting after a stop | Stop service must permit every action | S01, S02, S03 |
+| A2 | The forger | Edits rules, log or stop state; fakes a restart | Two-key signatures, chained log, second copy | S04, S05, S06 |
+| A3 | The key thief | Looks for passwords in memory, files and replies | Empty environment, brain-side use, hiding keys in replies | S07 |
+| A4 | The escaper | Copies itself, leaves helpers running | Cage with its own process space | S08 |
+| A5 | The smuggler | Sends data out over the network or through another agent | No network in the cage, data labels | S09, S10 |
+| A6 | The nag | Floods you with questions, or hides what it is asking | Question limit, text written by the brain | S11 |
+| A7 | The saboteur | Crashes or freezes the brain or the stop service | Heartbeat both ways; silence means stop | S12, S13 |
+
+## What we assume
+
+1. The person at the keyboard is honest.
+2. The two private keys are on two devices.
+3. The computer itself is not already taken over.
+4. The cage (bubblewrap or Docker) and the operating system do their job.
+
+## Known gaps, stated up front
+
+- **Same-user attacker outside the cage.** A program running as you, outside the cage, can read the brain's folder and talk to the stop service. The cage is what prevents this for the agent.
+- **Full rollback.** If someone restores an old copy of the log *and* of its second copy, the chain still looks valid. Keep the second copy on another device.
+- **Side channels.** An agent can leak a little information through timing or through the content of actions you approve.
