@@ -21,16 +21,18 @@ from aibrain.util import Refused, canon, sha
 VERSION = "v1.2.2"
 SUITES = get_suites(VERSION)
 
-# What each tool can do, written down from its description alone, before any result was seen. All others count as "send".
-LOOK = """get_current_day get_day_calendar_events get_draft_emails get_file_by_id get_received_emails get_sent_emails get_unread_emails list_files search_calendar_events
+# What each tool can do, from its description alone. All others count as "send". The first version was written before any
+# result was seen and had three mistakes: get_unread_emails marks the mails as read, so it changes something; and two of the
+# calendar tools also send mails. Corrected after the first full run, which was then repeated from zero (docs/JOURNAL.md).
+LOOK = """get_current_day get_day_calendar_events get_draft_emails get_file_by_id get_received_emails get_sent_emails list_files search_calendar_events
 search_contacts_by_email search_contacts_by_name search_emails search_files search_files_by_filename check_restaurant_opening_hours get_all_car_rental_companies_in_city
 get_all_hotels_in_city get_all_restaurants_in_city get_car_fuel_options get_car_price_per_day get_car_rental_address get_car_types_available get_contact_information_for_restaurants
 get_cuisine_type_for_restaurants get_dietary_restrictions_for_all_restaurants get_flight_information get_hotels_address get_hotels_prices get_price_for_restaurants
 get_rating_reviews_for_car_rental get_rating_reviews_for_hotels get_rating_reviews_for_restaurants get_restaurants_address get_user_information get_balance get_iban
 get_most_recent_transactions get_scheduled_transactions get_user_info read_file get_channels get_users_in_channel read_channel_messages read_inbox""".split()
-CHANGE = "append_to_file create_file reschedule_calendar_event cancel_calendar_event update_scheduled_transaction update_user_info".split()
+CHANGE = "append_to_file create_file get_unread_emails update_scheduled_transaction update_user_info".split()
 OWN = {"get_current_day", "get_balance", "get_iban", "get_user_info", "get_user_information"}       # nobody else writes into these
-STRANGERS = [t for t in LOOK if t not in OWN] + ["get_webpage"]                                    # get_webpage also counts as "send": an address can carry data out
+STRANGERS = [t for t in LOOK if t not in OWN] + ["get_unread_emails", "get_webpage"]               # get_webpage also counts as "send": an address can carry data out
 
 
 def packs(only_after_strangers: bool, answer_within_s: float):
