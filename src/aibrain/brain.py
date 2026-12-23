@@ -16,6 +16,7 @@ from . import cage as cages
 from . import client, ethics
 from .core import describe_pid
 from .keys import Trust
+from .learn import Caution
 from .packs import ALLOW, ASK, BLOCK, Decision, Packs, RulesChanged
 from .questions import Question, Questions, plain
 from .stopstate import KILL, PAUSE, RUN
@@ -67,6 +68,7 @@ class Brain:
         self.host.kill_process = self._kill_process
         self.questions = Questions(self.packs.limits)
         self.watcher = Watcher(watcher_model)
+        self.caution = Caution(home)
         self.note("rules", {"version": self.packs.version, "digest": self.packs.digest, "packs": self.packs.names,
                             "cage": self.cage, "purpose": purpose or "not stated"})
         self._remember_version()
@@ -173,6 +175,8 @@ class Brain:
             if agent.seen and tool in ("write_file", "edit_file"):
                 self.work.add_labels(a.facts["path"], agent.seen)
             result = self.host.execute(a, self.host.permissions.give(a.digest, r["no"]), agent)
+            if by == "rules":
+                self.caution.answer(tool, self._what(a), False, "silence")
             if tool == "read_file":
                 agent.seen |= self._labels(a.facts["path"])
             elif tool == "search":
@@ -196,7 +200,13 @@ class Brain:
         if outside and agent.seen:                          # rule 12, in code: no pack can switch it off
             d = d.stricter(Decision(BLOCK, "private-stays-inside",
                                     f"This AI has seen {', '.join(sorted(agent.seen))} data, so it may not send anything out."))
-        return self.watcher.look(a.tool, facts, a.why, d) if d.tier != BLOCK else d
+        if d.tier == BLOCK:
+            return d
+        return self.caution.look(a.tool, self._what(a), self.watcher.look(a.tool, facts, a.why, d))
+
+    def _what(self, a: Action) -> str:
+        """The short form of an action that is logged and learned from. Never the content of a file, never a key."""
+        return self.vault.hide(str(a.facts.get("path") or a.facts.get("text", ""))[:300])
 
     def _ask(self, agent: Agent, a: Action, d: Decision) -> str:
         if not self.questions.room(agent.name):
@@ -210,10 +220,12 @@ class Brain:
         wants, changes = self.host.tools[a.tool].ask(self.host, a)
         detail = "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in a.args.items())
         q = Question(agent.name, self.vault.hide(wants), self.vault.hide(changes), d.because, self.vault.hide(a.why),
-                     self.vault.hide(detail), a.digest)
+                     self.vault.hide(detail), a.digest, self.caution.warning(a.tool, self._what(a)))
         self.note("asked", {**self._short(agent, a, d), "question": q.id})
         q = self.questions.ask(q, lambda: self.mode in (KILL, "finish") or agent.finished)
         self.note("answered", {"question": q.id, "yes": bool(q.answer), "by": q.by})
+        if q.by != "nobody":
+            self.caution.answer(a.tool, self._what(a), not q.answer, "answer")
         if not q.answer:
             self._must_run()
             raise Refused("Nobody answered in time, so the answer is no." if q.by == "nobody" else "The person said no.")
@@ -221,9 +233,13 @@ class Brain:
 
     # ---------------------------------------------------------------- the small checks
     def _short(self, agent: Agent, a: Action, d: Decision) -> dict:
-        what = a.facts.get("path") or a.facts.get("text", "")
-        return {"agent": agent.name, "tool": a.tool, "what": self.vault.hide(plain(str(what), 200)), "sha": a.digest,
+        return {"agent": agent.name, "tool": a.tool, "what": plain(self._what(a), 300), "sha": a.digest,
                 "tier": d.tier, "rule": d.rule}
+
+    def wrong(self, tool: str, what: str) -> None:
+        """A person says afterwards that an action should not have happened."""
+        self.caution.answer(tool, what, True, "wrong")
+        self.note("wrong", {"tool": tool, "what": what})
 
     def note(self, kind: str, data: dict) -> None:
         self.link.ask("note", kind=kind, data=data)

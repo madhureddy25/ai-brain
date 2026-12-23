@@ -108,7 +108,7 @@ def cmd_verify(home: Path, a) -> int:
 
 def cmd_log(home: Path, a) -> int:
     from .server import recent
-    for t, text in reversed(recent(home / "logs" / "log.jsonl", a.lines)):
+    for t, text, _ in reversed(recent(home / "logs" / "log.jsonl", a.lines)):
         say(t, text)
     return 0
 
@@ -290,7 +290,8 @@ def main(argv=None) -> int:
     p = add("learn", cmd_learn, "Learn from your answers and improve the second checker")
     p.add_argument("what", choices=["status", "loop", "suggest", "install"], nargs="?", default="status")
     p.add_argument("--rounds", type=int, default=60)
-    p.add_argument("--seconds", type=float, default=2.0, help="time limit for each try")
+    p.add_argument("--seconds", type=float, default=4.0, help="time limit for each try")
+    p.add_argument("--model", help="let a local Ollama model propose the changes, for example qwen3:4b")
     keys(p)
 
     a = ap.parse_args(argv)

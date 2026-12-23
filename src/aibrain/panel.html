@@ -27,6 +27,7 @@
   .empty { padding:14px 16px; color:var(--soft) }
   details { margin:0 0 14px } pre { overflow:auto; max-height:260px; margin:8px 0 0; padding:10px; background:var(--bg); border-radius:6px;
            white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px }
+  .small { font-size:13px; font-weight:500; padding:4px 10px; min-height:30px } td:last-child { text-align:right; white-space:nowrap }
   .row { display:flex; gap:10px }
   .scroll { overflow-x:auto } table { width:100%; border-collapse:separate; border-spacing:0; font-size:15px }
   td { padding:8px 12px; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere } tr:first-child td { border-top:0 }
@@ -56,6 +57,7 @@ async function call(path, body) {
 }
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const NAMES = {run: ["Running", "run"], pause: ["Paused", "hold"], finish: ["Stopped after finishing", "kill"], kill: ["Stopped", "kill"]};
+const wrong = new Set();
 let shown = "";
 function questions(list) {
   const key = list.map(q => q.id).join();
@@ -84,7 +86,17 @@ async function refresh() {
     $("why").textContent = s.mode === "run" ? s.project : (s.why || "") + " To restart, two keys are needed: aibrain start";
     $("agents").textContent = s.agents.length ? s.agents.join(", ") : "None";
     questions(s.questions);
-    $("log").replaceChildren(...s.log.map(([t, text]) => { const r = el("tr"); r.append(el("td", t), el("td", text)); return r; }));
+    $("log").replaceChildren(...s.log.map(([t, text, n]) => {
+      const r = el("tr"), last = el("td");
+      if (n) {
+        const b = el("button", wrong.has(n) ? "Noted" : "This was wrong", "small");
+        b.disabled = wrong.has(n);
+        b.onclick = async () => { wrong.add(n); b.disabled = true; b.textContent = "Noted"; await call("/api/wrong", {n}); };
+        last.append(b);
+      }
+      r.append(el("td", t), el("td", text), last);
+      return r;
+    }));
   } catch (e) {
     $("mode").textContent = e.message === "401" ? "Open the link shown by “aibrain serve”" : "The brain does not answer";
     $("mode").className = "kill";

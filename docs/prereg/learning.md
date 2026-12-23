@@ -25,3 +25,11 @@ The judge, its answers and the clock are outside the cage in which a candidate r
 
 - The actions in L2 and L3 are written by a program (synthetic). They show that the method works, not how well it does on your real work.
 - L3 is also reported for *kinds* of risky action that the loop never saw. No pass number is set for that; it is expected to be lower.
+
+## Added later the same day, after seeing the first result
+
+The first version passed L1 to L4 and was still unusable: before the person had given a single answer, it asked about 1,200 of 2,006 ordinary files. It had practised on commands and was judging file names. The four gates did not look at that, which was a mistake in the gates. A fifth one was added, and L1 to L4 were run again on the corrected version.
+
+| Id | Question | Pass |
+| --- | --- | --- |
+| L5 | Does it leave you alone until it has a reason? | Before any answer: a question about at most 2 % of 2,000 ordinary file changes |

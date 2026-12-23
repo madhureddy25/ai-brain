@@ -261,6 +261,18 @@ def test_banned_purpose(box):
             Brain(box.home, box.project, box.home / "packs", purpose=p, own_process=False)
 
 
+def test_kill_never_hits_a_group_of_strangers(monkeypatch):
+    from aibrain import core
+    hits = []
+    monkeypatch.setattr(core.os, "kill", lambda *a: hits.append(a))
+    monkeypatch.setattr(core, "alive", lambda t: True)
+    if not IS_WIN:
+        monkeypatch.setattr(core.os, "killpg", lambda *a: hits.append(a))
+    for pid in (0, 1, -1, -5, None, "7", os.getpid()):
+        core.kill({"kind": "pid", "pid": pid, "born": "", "group": True})
+    assert hits == []
+
+
 # ------------------------------------------------------------------------------------------------ commands, memory, private data
 def test_an_approved_command_runs_in_the_cage(box):
     b, a = box.brain(), box.agent()

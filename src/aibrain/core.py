@@ -63,6 +63,8 @@ def alive(target: dict) -> bool:
 
 
 def kill(target: dict) -> None:
+    if target["kind"] != "docker" and (not isinstance(target.get("pid"), int) or target["pid"] <= 1 or target["pid"] == os.getpid()):
+        return                                      # 0, 1 and negative numbers mean "many programs" to the system
     try:
         if target["kind"] == "docker":
             subprocess.run(["docker", "kill", target["name"]], capture_output=True, timeout=10)

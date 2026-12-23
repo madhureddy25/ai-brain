@@ -49,6 +49,8 @@ class Box:
 
     def end_core(self, how=None) -> None:
         pid = self.core_pid()
+        if pid <= 1:                                # 0 would mean "every program in my group"
+            return
         try:
             os.kill(pid, how or signal.SIGTERM)
         except OSError:

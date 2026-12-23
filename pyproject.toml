@@ -21,6 +21,9 @@ aibrain = "aibrain.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+aibrain = ["panel.html", "caution_base.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

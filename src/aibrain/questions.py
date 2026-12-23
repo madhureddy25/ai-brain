@@ -34,6 +34,7 @@ class Question:
     ai_says: str
     detail: str
     digest: str
+    warning: str = ""
     id: str = field(default_factory=lambda: secrets.token_hex(4))
     asked: float = field(default_factory=time.time)
     answer: bool | None = None
@@ -42,6 +43,8 @@ class Question:
     def text(self) -> str:
         t = [f"The AI {plain(self.agent, 60)!r} wants to {plain(self.wants)}.", "", f"What changes: {plain(self.changes)}",
              f"Why you are asked: {self.because}"]
+        if self.warning:
+            t.append(self.warning)
         if odd_letters(self.wants):
             t.append("Take care: the name contains letters that only look like ordinary ones.")
         if self.ai_says:

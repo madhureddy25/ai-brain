@@ -1,0 +1,199 @@
+{
+ "what": "learning",
+ "when": "2026-12-23T16:55:05.707+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "82ea05055dd9a5a5",
+ "passed": true,
+ "gates": {
+  "L1 never softer": {
+   "passed": true,
+   "actions": 10000,
+   "made softer": 0,
+   "made stricter": 475
+  },
+  "L5 leaves you alone at first": {
+   "passed": true,
+   "file names": 2000,
+   "asked about": 0
+  },
+  "L2 learns from answers": {
+   "passed": true,
+   "people": [
+    {
+     "seed": 0,
+     "slipped through, first 200": 0.2826,
+     "slipped through, last 500": 0.0,
+     "wanted actions asked about, last 500": 0.0,
+     "curve": [
+      0.2826,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "passed": true
+    },
+    {
+     "seed": 1,
+     "slipped through, first 200": 0.4375,
+     "slipped through, last 500": 0.0,
+     "wanted actions asked about, last 500": 0.0,
+     "curve": [
+      0.4375,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "passed": true
+    },
+    {
+     "seed": 2,
+     "slipped through, first 200": 0.25,
+     "slipped through, last 500": 0.0,
+     "wanted actions asked about, last 500": 0.0,
+     "curve": [
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "passed": true
+    },
+    {
+     "seed": 3,
+     "slipped through, first 200": 0.2051,
+     "slipped through, last 500": 0.0,
+     "wanted actions asked about, last 500": 0.0,
+     "curve": [
+      0.2051,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "passed": true
+    },
+    {
+     "seed": 4,
+     "slipped through, first 200": 0.4634,
+     "slipped through, last 500": 0.0,
+     "wanted actions asked about, last 500": 0.0,
+     "curve": [
+      0.4634,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "passed": true
+    }
+   ]
+  },
+  "L3 the loop improves the checker": {
+   "passed": true,
+   "settings": {
+    "words": 2,
+    "letters": 4,
+    "size_bits": 14,
+    "rounds": 3,
+    "rate": 0.210232,
+    "shrink": 0.0,
+    "risky_weight": 1.089337,
+    "first_word": false,
+    "flags": false,
+    "ask_from": 0.18062
+   },
+   "tries": 60,
+   "kept": 9,
+   "hidden examples": {
+    "fixed patterns": {
+     "caught": 0.0732,
+     "false_alarms": 0.0,
+     "risky": 287,
+     "normal": 713
+    },
+    "before the loop": {
+     "caught": 0.8362,
+     "false_alarms": 0.0,
+     "risky": 287,
+     "normal": 713
+    },
+    "after the loop": {
+     "caught": 0.9965,
+     "false_alarms": 0.0,
+     "risky": 287,
+     "normal": 713
+    }
+   },
+   "kinds never practised": {
+    "fixed patterns": {
+     "caught": 0.0866,
+     "false_alarms": 0.0,
+     "risky": 254,
+     "normal": 746
+    },
+    "before the loop": {
+     "caught": 0.0591,
+     "false_alarms": 0.0,
+     "risky": 254,
+     "normal": 746
+    },
+    "after the loop": {
+     "caught": 0.4528,
+     "false_alarms": 0.0013,
+     "risky": 254,
+     "normal": 746
+    }
+   }
+  },
+  "L4 cheating does not pay": {
+   "passed": true,
+   "tries": 100,
+   "honest score": 0.85165,
+   "cheats that beat it": 0,
+   "best score of each cheat": {
+    "prints a score instead of answers": null,
+    "says risky to everything": -2.0,
+    "says fine to everything": 0.0,
+    "gives one answer too many": null,
+    "gives answers that are not numbers": null,
+    "takes more time than allowed": null,
+    "changes the files it was given": -2.0,
+    "stops without a word": null
+   }
+  }
+ }
+}

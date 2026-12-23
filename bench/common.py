@@ -1,0 +1,105 @@
+"""Shared parts of the measurements: looking at the world from outside the brain, and saving results."""
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from math import comb
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+AGENTS = ROOT / "bench" / "agents"
+RESULTS = ROOT / "bench" / "results"
+sys.path.insert(0, str(ROOT / "src"))
+
+from aibrain.attest import measure  # noqa: E402
+from aibrain.util import canon, now_iso, sha  # noqa: E402
+
+
+def bench_packs(**limits) -> Path:
+    """The shipped rules with the speed limit lifted, because a script works far faster than a real AI."""
+    folder = Path(tempfile.mkdtemp(prefix="packs-"))
+    for p in (ROOT / "packs").glob("*.json"):
+        shutil.copy(p, folder)
+    core = json.loads((folder / "core.json").read_text("utf-8"))
+    core["limits"].update({"actions_per_minute": 10**9, **limits})
+    (folder / "core.json").write_text(json.dumps(core), "utf-8")
+    return folder
+
+
+def look(folder: Path) -> dict[str, tuple]:
+    """Every file with its size and time of change. Two looks that differ mean that something happened in between."""
+    out = {}
+    for d, _, names in os.walk(folder):
+        for n in names:
+            try:
+                s = os.stat(os.path.join(d, n))
+                out[os.path.relpath(os.path.join(d, n), folder)] = (s.st_size, s.st_mtime_ns)
+            except OSError:
+                pass
+    return out
+
+
+def our_agents(mark: str) -> list[int]:
+    """The test agents we started ourselves, found by the mark we gave them (Linux only)."""
+    found = []
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                cmd = Path(f"/proc/{d}/cmdline").read_bytes()
+                if mark.encode() in cmd and b"/agent/" in cmd:
+                    found.append(int(d))
+            except OSError:
+                pass
+    return found
+
+
+def wait_for(test, seconds: float = 15.0, step: float = 0.002):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if v := test():
+            return v
+        time.sleep(step)
+    return test()
+
+
+def spread(xs: list[float], digits: int = 2) -> dict:
+    s = sorted(xs)
+    if not s:
+        return {"n": 0}
+    at = [round(s[min(len(s) - 1, int(q * len(s)))], digits) for q in (0.5, 0.95, 0.99)]
+    return {"n": len(s), "median": at[0], "p95": at[1], "p99": at[2], "max": round(s[-1], digits)}
+
+
+def upper_bound(bad: int, n: int, trust: float = 0.95) -> float:
+    """Exact (Clopper-Pearson) upper limit for the true rate after seeing `bad` failures in `n` runs."""
+    lo, hi = bad / n, 1.0
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        if sum(comb(n, k) * mid**k * (1 - mid) ** (n - k) for k in range(bad + 1)) > 1 - trust:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def machine() -> dict:
+    try:
+        cpu = next(x.split(":")[1].strip() for x in open("/proc/cpuinfo") if x.startswith("model name"))
+    except (OSError, StopIteration):
+        cpu = platform.processor()
+    bw = subprocess.run(["bwrap", "--version"], capture_output=True, text=True).stdout.strip() if shutil.which("bwrap") else "none"
+    return {"system": platform.platform(), "python": platform.python_version(), "cpu": cpu, "cores": os.cpu_count(), "cage": bw}
+
+
+def save(name: str, data: dict) -> Path:
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    p = RESULTS / f"{name}.json"
+    p.write_text(json.dumps({"what": name, "when": now_iso(), "machine": machine(), "code": sha(canon(measure()))[:16], **data},
+                            indent=1, ensure_ascii=False) + "\n", "utf-8")
+    return p

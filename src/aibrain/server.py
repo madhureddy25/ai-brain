@@ -27,11 +27,12 @@ KINDS = {"act": lambda d: f"{d['agent']}: {d['tool']} {d['what']}" + (f" (approv
          "stop": lambda d: f"STOP ({d['level']}) by {d['who']}: {d['why']}",
          "restart": lambda d: "Restarted with two keys",
          "problem": lambda d: f"The old log was damaged: {d['what']}",
+         "wrong": lambda d: f"You said this was wrong: {d['tool']} {d['what']}",
          "agent": lambda d: f"{d['agent']} started in the cage {d['cage']!r}" if d.get("started") else f"{d['agent']}: {d.get('ended')}"}
 
 
-def recent(log: Path, most: int = 15) -> list[tuple[str, str]]:
-    """The last lines of the log in plain words, newest first."""
+def recent(log: Path, most: int = 15) -> list[tuple[str, str, int]]:
+    """The last lines of the log in plain words, newest first. The number is 0 for anything that was not an action."""
     try:
         with open(log, "rb") as fh:
             fh.seek(0, 2)
@@ -44,12 +45,19 @@ def recent(log: Path, most: int = 15) -> list[tuple[str, str]]:
         try:
             r = json.loads(line)
             if r["kind"] in KINDS:
-                out.append((r["t"][11:19], plain(KINDS[r["kind"]](r["data"]), 300)))
+                out.append((r["t"][11:19], plain(KINDS[r["kind"]](r["data"]), 300), r["n"] if r["kind"] == "act" else 0))
         except (ValueError, KeyError, TypeError):
             continue
         if len(out) >= most:
             break
     return out
+
+
+def _line(raw: bytes) -> dict | None:
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
 
 
 class Panel:
@@ -93,12 +101,26 @@ class Panel:
                 "questions": [q.card() for q in list(b.questions.waiting.values())],
                 "log": recent(b.home / "logs" / "log.jsonl")}
 
+    def wrong(self, n) -> dict:
+        """"This was wrong" for one line of the log: the brain learns from it."""
+        try:
+            with open(self.brain.home / "logs" / "log.jsonl", "rb") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 500_000))
+                r = next(r for r in map(_line, reversed(fh.read().split(b"\n"))) if r and r["n"] == n and r["kind"] == "act")
+        except (OSError, StopIteration):
+            return {"ok": False}
+        self.brain.wrong(r["data"]["tool"], r["data"]["what"])
+        return {"ok": True}
+
     def post(self, path: str, m: dict, person: bool) -> dict | None:
         b = self.brain
         if person and path == "/api/stop" and m.get("level") in ("kill", "finish", "pause"):
             return client.stop(b.home, m["level"], "a person at the panel", "asked to stop")
         if person and path == "/api/answer":
             return {"ok": b.questions.reply(str(m.get("id")), m.get("yes") is True, "a person at the panel")}
+        if person and path == "/api/wrong":
+            return self.wrong(m.get("n"))
         if not person and path == "/api/act":
             return b.act(self.session(str(m.get("session", "assistant"))[:40]), m.get("tool"), m.get("args", {}), m.get("why", ""))
         return None

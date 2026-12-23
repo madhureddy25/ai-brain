@@ -25,6 +25,7 @@
           "service": {"type": "array", "items": {"type": "string"}},
           "service_not": {"type": "array", "items": {"type": "string"}},
           "command_starts": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+          "command_not": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}, "description": "Not for commands that start like this"},
           "labels_any": {"type": "array", "items": {"type": "string"}, "description": "The file carries one of these labels"},
           "agent_has_seen": {"type": "array", "items": {"type": "string"}, "description": "The AI has looked at data with one of these labels"}
         }}
