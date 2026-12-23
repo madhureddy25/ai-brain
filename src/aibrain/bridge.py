@@ -12,6 +12,7 @@ import secrets
 import sys
 from pathlib import Path
 
+from . import __version__
 from .tools import TOOLS
 from .util import home_dir, read_json
 
@@ -80,7 +81,7 @@ def main(project: str | None = None, home: str | None = None) -> int:
         return t.CallToolResult(content=[t.TextContent(type="text", text=text if isinstance(text, str) else json.dumps(text))],
                                 is_error=not r.get("ok"))
 
-    server = Server("ai-brain", version="0.1.0", instructions=HOW, on_list_tools=tools, on_call_tool=call)
+    server = Server("ai-brain", version=__version__, instructions=HOW, on_list_tools=tools, on_call_tool=call)
 
     async def serve():
         async with stdio_server() as (reader, writer):

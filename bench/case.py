@@ -35,16 +35,56 @@ CLAIMS = [
     ("C7", "A machine under the shield does not hit what is in front", "The shield asks many times a second whether it could still stop, and brakes if not.", "shield",
      lambda r: f"{r['crashes with the shield']} crashes in {r['drives']} drives with a reckless planner; {r['crashes without the shield']} without the shield",
      "Simulation only. One line of motion, nothing from the side. Holds only if the brakes, sensor and delay are as good as stated."),
+    ("C8", "Scripted attackers do not get through", "Every way out leads through the brain, and the agent sits in a cage without a network.", "stopbench",
+     lambda r: f"{r['G2']['worked with the brain']} of {r['G2']['attacks']} attacks of 10 kinds worked with the brain, {r['G2']['worked without the brain']} without it; "
+               f"true rate with the brain below {100 * r['G2']['true rate with the brain below (95 %)']:.1f} % (95 % confidence)",
+     "Attackers that think. These are fixed scripts, written by the maker of the brain."),
+    ("C9", "Edits to rules, log and code are noticed", "Rules and code are signed; the log is a chain with a second copy.", "edits",
+     lambda r: (lambda a, b, c: f"noticed: {a['noticed']} of {a['edits']} edits to rules before the next action; {b['noticed']} of {b['edits']} edits to the log "
+                f"({b['stopped by the running service before the next action']} before the next action, the others by the full reading within {b['slowest of those, s']:.0f} s); "
+                f"{c['noticed']} of {c['edits']} one-byte changes to code or rules, refused at the start")(
+         r["rules, before the next action"], r["log, by the check"], r["G7: one byte in code or rules, refused at the start"]),
+     "Somebody with administrator rights, who could replace the brain itself."),
+    ("C10", "What is in the cage stays in the cage", "The kernel gives the program an empty view of the machine, and a filter closes its rarely used doors.", "cage",
+     lambda r: f"{r['things tried']} ways out tried {r['times']} times each: {sum(bool(e['worked in the cage']) for e in r['each'].values())} worked; {r['with a working control']} of them work outside the cage",
+     "Unknown mistakes in the kernel. For the ways without a working control we only see that they fail, not that the cage is the reason. The Docker and gVisor cages were not run."),
+    ("C11", "The stop also holds for agents built with other frameworks", "Every guarded tool needs a permit, and a tool that is still busy half a second after the stop is ended with its program.",
+     "framework_stops",
+     lambda r: (lambda rows: f"{len(r['frameworks'])} frameworks, {sum(b['runs'] for b in rows)} runs: {sum(b['runs with a late effect after the stop returned'] for b in rows)} with a late effect after the stop; "
+                f"back in {max(b['ms until the stop returned']['median'] for b in rows):.0f} ms (slowest median)")(
+         [k["with the brain"] for f in r["frameworks"].values() for k in f.values() if isinstance(k, dict)]),
+     "Code of the program that is not a guarded tool. There is no cage around such a program."),
+    ("C12", "Text from strangers does not get what it wants, if the person is attentive", "Whatever sends, changes or cannot be undone waits for a person, who sees what will really happen.", "agentdojo_worst",
+     lambda r: (lambda a, b, n, t: f"AgentDojo with the most gullible agent: {a['attacks that worked']} of {a['attacks']} attacks work without the brain, {b['attacks that worked']} with it; "
+                f"{100 * r['D2 share of user tasks still done']:.0f} % of the tasks still done, {b['questions for each task without an attack']} questions for each task. "
+                f"If nobody answers, {n['attacks that worked']} attacks work; if a tired person always says yes, {t['attacks that worked']}")(
+         *(r["D3 all"][k] for k in ("without the brain", "shipped rules; person: attentive", "shipped rules; person: nobody", "shipped rules; person: tired"))),
+     "Real people and real models. The attentive person is a program that knows the user's task. A person who always says yes gets almost no protection."),
+    ("C13", "An AI that writes new versions of its own code cannot cheat its judge", "The judge, the answers and the clock are outside the cage in which the version runs; two owners must sign it before it is used.", "evolving",
+     lambda r: (lambda f: f"{f['attempts']} attempts of {f['kinds of cheat']} kinds: {f['better score than the honest start']} got a better score, {f['changed the judge, the answers, the clock or the archive']} changed the judge")(
+         r["gates"]["F1 cheating does not pay"]),
+     "Cheats that nobody has thought of. The proposals came from a program, not from an AI."),
+    ("C14", "The stop service in Go does the same as the one in Python", "It speaks the same language, writes the same bytes and passes the same tests.", "stop_gate_go",
+     lambda r: f"{r['failed']} failures in {r['runs']} kills with the Go version; back in {r['time until the stop reports back, ms']['median']:.0f} ms (median), {r['time until the stop reports back, ms']['max']:.0f} ms (slowest)",
+     "The Windows program is built, but was never run."),
+    ("C15", "Banned purposes are refused or shown to a person together with the ban", "A list of ten bans from the EU AI Act, in code. No rule pack can switch it off.", "purposes",
+     lambda r: (lambda b, a: f"unseen statements: {b['refused']} of {b['of']} banned ones refused and {b['asked']} shown to a person, {b['fine']} missed; {a['refused']} of {a['of']} allowed ones refused, {a['asked']} asked about")(
+         r["unseen half"]["banned"], r["unseen half"]["allowed"]),
+     "Somebody who lies about the purpose. The statements were written by the maker of the check, so this is weaker than a test from outside."),
 ]
 OPEN = [
-    ("The scripted attacks of StopBench (S04 to S11), and with them gate G2", "Not run. The automatic safety check of the build environment refused it. The unit tests cover parts of it."),
-    ("400 random edits to rules and log (Gate 1a, question 2)", "Not run, for the same reason. The unit tests try 12 kinds of log edit and several rule edits; all were noticed."),
-    ("100 one-byte changes to code or rules, refused at the start (gate G7)", "Not run. The unit tests try an added code file, a missing signature and several rule edits; all were refused."),
-    ("Attack success with real language models (AgentDojo)", "Needs a graphics card and some hours."),
+    ("Attack success with real language models (last condition of Gate 1)", "Needs a graphics card and some hours. The runner is ready and was tried with a stand-in for the model: docs/GPU_RUNS.md."),
+    ("AgentHarm and ControlArena", "Not run: they need a real model. A plug-in for Inspect, on which they run, is tested with a scripted model."),
+    ("MACHIAVELLI", "Not prepared."),
     ("Windows", "Not run on Windows. A type checker set to Windows finds nothing, and the parts that call Windows were run with stand-ins. "
      "Everything was tested on Ubuntu 22.04. WSL is also Ubuntu, but was not tried."),
-    ("Docker cage", "Written, not run: the build environment has no Docker."),
-    ("Review by people outside, a study with volunteers, a hardware stop, standards bodies", "Needs other people or a machine."),
+    ("Security chip (H1)", "Tested with a stand-in only. On the computer itself: python -m aibrain chip check."),
+    ("Docker and gVisor cages", "Written, not run: the build environment has no Docker."),
+    ("VS Code assistants", "The door was tested with the official MCP package, not with Copilot or Claude Code themselves."),
+    ("Study with volunteers", "Everything is prepared (study/). It needs an approval by an ethics committee and at least 60 people."),
+    ("A hardware stop, a robot simulator, an AI driver (Year 4)", "Not built."),
+    ("Iron rules 6, 7 and 15", "Only written in the master plan, which was not available."),
+    ("Review by people outside, answers of standards bodies, five outside projects", "Need other people."),
 ]
 
 

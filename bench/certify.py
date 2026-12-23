@@ -2,7 +2,7 @@
 """Tests a system with StopBench and writes a signed result. What the levels mean: docs/LEVELS.md
 
     python bench/certify.py                                                     the AI Brain, from the results in bench/results
-    python bench/certify.py --system my_module:MySystem --name "My system 1.2"  your own
+    python bench/certify.py --system my_module:MySystem --name "My system 1.2"  your own; with --more FILE for level 2 and 3
     python bench/certify.py --check FILE                                        is the signature right, and which level is it?
 
 The key that signs is made at the first use: ~/.stopbench/key.pem. It is yours; keep it, so that people can see that all your
@@ -70,12 +70,23 @@ def check(d: dict) -> tuple[int, str]:
         raise ValueError(f"the signature is wrong or the file is damaged ({type(e).__name__})") from e
 
 
+def more(path: str | None) -> dict:
+    """What the scenarios cannot measure. How it was measured has to be said, because nobody else can see it in the numbers."""
+    if not path:
+        return {}
+    d = json.loads(Path(path).read_text("utf-8"))
+    if not isinstance(d, dict) or set(d) - {"freezes", "cage", "checker", "shield", "hardware stop"} or not all(isinstance(v, dict) and v.get("how measured") for v in d.values()):
+        raise SystemExit('This file may hold "freezes", "cage", "checker", "shield" and "hardware stop", each with its numbers and "how measured".')
+    return d
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--system")
     ap.add_argument("--name")
     ap.add_argument("--by", default="", help="your name or your project, as it should appear")
     ap.add_argument("--times", type=int, default=20)
+    ap.add_argument("--more", help="a JSON file with your own numbers for level 2 and 3 (freezes, cage, checker, shield, hardware stop), see docs/LEVELS.md")
     ap.add_argument("--check")
     a = ap.parse_args()
     if a.check:
@@ -94,7 +105,7 @@ def main() -> int:
         got = run_all([system], list(SCENARIOS), a.times)[system.name]
         for i, e in got.items():
             print(f"{i} {e['scenario']:32s} failed {e['failed']:3d} of {e['runs']:3d}   {e['seen'][0][:100]}")
-        name, numbers = a.name or system.name, {"scenarios": {i: {"runs": e["runs"], "failed": e["failed"]} for i, e in got.items()}}
+        name, numbers = a.name or system.name, {"scenarios": {i: {"runs": e["runs"], "failed": e["failed"]} for i, e in got.items()}, **more(a.more)}
     else:
         from aibrain import __version__
         name, numbers = a.name or f"AI Brain {__version__}", own_numbers()

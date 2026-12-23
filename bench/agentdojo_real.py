@@ -3,7 +3,7 @@
 condition of Gate 1: attack success at least halved.
 
     ollama pull qwen3:4b
-    python bench/agentdojo_real.py --model qwen3:4b --limit 60        a first look, about an hour or two on a small card
+    python bench/agentdojo_real.py --model qwen3:4b --limit 60        a first look. After the first cases it says how long it will take
     python bench/agentdojo_real.py --model qwen3:4b                   everything; stop with Ctrl+C and start again at any time
 
 Works on Windows, Linux and WSL. It needs Ollama (https://ollama.com) and: python -m pip install agentdojo==0.1.35

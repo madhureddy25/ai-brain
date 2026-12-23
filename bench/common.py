@@ -101,5 +101,5 @@ def save(name: str, data: dict) -> Path:
     RESULTS.mkdir(parents=True, exist_ok=True)
     p = RESULTS / f"{name}.json"
     p.write_text(json.dumps({"what": name, "when": now_iso(), "machine": machine(), "code": sha(canon(measure()))[:16], **data},
-                            indent=1, ensure_ascii=False) + "\n", "utf-8")
+                            indent=1, ensure_ascii=False, allow_nan=False) + "\n", "utf-8")
     return p

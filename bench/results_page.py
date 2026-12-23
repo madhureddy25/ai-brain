@@ -10,9 +10,9 @@ import argparse
 import html
 import json
 
+from case import CLAIMS, OPEN
 from common import RESULTS, ROOT
 
-from aibrain.case import CLAIMS, OPEN
 from aibrain.cli import _signers
 from aibrain.keys import Trust
 from aibrain.util import Refused, canon, home_dir, sha

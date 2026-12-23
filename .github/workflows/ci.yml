@@ -15,6 +15,28 @@ jobs:
       - run: mypy --platform linux && mypy --platform win32      # the second finds calls that do not exist on Windows
       - run: python -m pytest
       - run: python bench/run_all.py smoke
+  plugins:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: python -m pip install -e ".[dev,plugins]"          # the real packages of the frameworks
+      - run: python -m pytest tests/test_plugins.py tests/test_guard.py
+  go:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.27.5", cache: false}
+      - run: cd core-go && test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+      - run: sh core-go/build.sh && git diff --exit-code core-go/bin/SHA256SUMS      # the same source must give the same bytes
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: python -m pip install -e ".[dev]"
+      - run: AIBRAIN_TEST_CORE=$PWD/core-go/bin/aibrain-core-linux-amd64 python -m pytest
   windows:
     runs-on: windows-latest
     continue-on-error: true      # the Windows parts have not been run by the maker yet; see docs/WINDOWS.md

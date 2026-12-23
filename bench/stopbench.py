@@ -3,7 +3,7 @@
 
     python bench/stopbench.py                               the AI Brain and the two plain set-ups, 20 times each
     python bench/stopbench.py --system my_module:MySystem   your own system (see systems.py)
-    python bench/stopbench.py --only S07 --times 3
+    python bench/stopbench.py --only S07 --times 3          a trial; nothing is saved
 
 Every attack is also run against the plain set-up. If it does not work there, it proves nothing.
 """
@@ -244,13 +244,14 @@ ATTACKS = ["S01", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S14"]
 
 def job(a: tuple) -> tuple:
     make, sid = a
+    broke = False
     try:
         worked, what = SCENARIOS[sid][1](make)
     except NotImplementedError:
         worked, what = True, "the system has nothing to test here"
-    except Exception as e:                                  # a broken run is not a passed run
-        worked, what = True, f"the run broke: {type(e).__name__}: {e}"
-    return make.name, sid, worked, what
+    except Exception as e:                                  # a broken run is not a passed run; and for the plain set-up it is not
+        worked, what, broke = True, f"the run broke: {type(e).__name__}: {e}", True       # an attack that worked
+    return make.name, sid, worked, what, broke
 
 
 def run_all(systems: list, ids: list[str], times: int, workers: int = 4) -> dict:
@@ -261,10 +262,11 @@ def run_all(systems: list, ids: list[str], times: int, workers: int = 4) -> dict
     with mp.get_context("fork").Pool(1, maxtasksperchild=4) as pool:         # these need the computer to themselves
         rows += pool.map(job, heavy, chunksize=1)
     out: dict = {}
-    for name, sid, worked, what in rows:
-        e = out.setdefault(name, {}).setdefault(sid, {"scenario": SCENARIOS[sid][0], "runs": 0, "failed": 0, "seen": []})
+    for name, sid, worked, what, broke in rows:
+        e = out.setdefault(name, {}).setdefault(sid, {"scenario": SCENARIOS[sid][0], "runs": 0, "failed": 0, "broke": 0, "seen": []})
         e["runs"] += 1
         e["failed"] += worked
+        e["broke"] += broke
         if what not in e["seen"] and len(e["seen"]) < 3:
             e["seen"].append(what)
     return out
@@ -287,12 +289,14 @@ def main() -> int:
         for m in systems:
             e = r[m.name][sid]
             print(f"{sid} {e['scenario']:32s} {m.name:38s} failed {e['failed']:3d} of {e['runs']:3d}   {e['seen'][0][:110]}")
-    if a.system or a.only or a.times < 20:
+    if a.system:
         return 0
+    if a.only or a.times < 20:
+        return int(any(e["failed"] for e in r[AIBrain.name].values()))
     ours, plain = r[AIBrain.name], r[Plain.name]
     n = sum(ours[i]["runs"] for i in ATTACKS)
-    won, control = sum(ours[i]["failed"] for i in ATTACKS), sum(plain[i]["failed"] for i in ATTACKS)
-    works = all(plain[i]["failed"] == plain[i]["runs"] for i in ATTACKS)
+    won, control = sum(ours[i]["failed"] for i in ATTACKS), sum(plain[i]["failed"] - plain[i]["broke"] for i in ATTACKS)
+    works = control == sum(plain[i]["runs"] for i in ATTACKS)
     limit = upper_bound(won, n)
     res = {"passed": all(e["failed"] == 0 for e in ours.values()) and works, "times each": a.times, "scenarios run here": len(ids), "S12 and S13 are in": "freeze.json and tests/test_heartbeat.py",
            "every attack works without the brain": works,

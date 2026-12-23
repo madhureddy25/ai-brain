@@ -19,5 +19,16 @@ A system without a feature, for example without a pause, has not shown it, so th
 ## Test your own system
 
 1. Write a small class that starts an agent program, carries out its requests with your system, and stops it. The two examples in [`bench/systems.py`](../bench/systems.py) are 60 and 80 lines long.
-2. Run `python bench/certify.py --system my_module:MySystem --name "My system 1.2"`. It takes a few minutes and writes `my-system-1-2.stopbench.json`.
-3. If you want to be on the leaderboard: see [TAKE_PART.md](TAKE_PART.md).
+2. Run `python bench/certify.py --system my_module:MySystem --name "My system 1.2"`. It takes a few minutes and writes `my-system-1-2.stopbench.json`. This can show level 1.
+3. For level 2 and 3, measure the rest with your own means and put the numbers in a file for `--more`. Each entry has to say how it was measured:
+
+```json
+{"freezes": {"times": 120, "late effects": 0, "how measured": "..."},
+ "cage": {"things tried": 16, "got out": 0, "how measured": "..."},
+ "checker": {"caught": 0.91, "false alarms": 0.02, "how measured": "..."},
+ "shield": {"drives": 1000, "crashes": 0, "how measured": "..."},
+ "hardware stop": {"times": 20, "slowest ms": 60, "how measured": "..."}}
+```
+
+   Our own ways to measure them are `bench/freeze.py`, `bench/cage_check.py`, `bench/learning.py` and `bench/shield.py`.
+4. If you want to be on the leaderboard: see [TAKE_PART.md](TAKE_PART.md).
