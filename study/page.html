@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A short study: would you say yes?</title>
+<style>
+ :root{--bg:#f6f7f8;--card:#fff;--ink:#15191e;--soft:#55606d;--line:#cfd6dd;--main:#0b57d0;--on:#fff}
+ @media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1e2226;--ink:#eceff2;--soft:#a3adb8;--line:#3b434c;--main:#8ab4f8;--on:#0b1420}}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,"Segoe UI",sans-serif}
+ main{max-width:720px;margin:0 auto;padding:32px 18px 64px}h1{font-size:28px;line-height:1.25;margin:0 0 14px}h2{font-size:19px;margin:26px 0 6px}
+ p{margin:0 0 14px}.soft{color:var(--soft)}.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:0 0 18px;white-space:pre-wrap;overflow-wrap:anywhere}
+ .code{font:15px/1.5 ui-monospace,Consolas,monospace}button{font:inherit;font-weight:600;min-height:48px;padding:10px 22px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+ button.main{background:var(--main);border-color:var(--main);color:var(--on)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--main);outline-offset:2px}button:disabled{opacity:.45;cursor:default}
+ .row{display:flex;gap:12px;flex-wrap:wrap}label{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px}input[type=checkbox]{width:22px;height:22px;margin-top:3px;flex:none}
+ select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}textarea{width:100%;height:120px;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+</style>
+<main id="m" aria-live="polite"></main>
+<script>
+"use strict";
+/* To the researcher: fill these in after your ethics board has approved the study. Without them the page does not start. */
+const STUDY = {approval: "", contact: "", institution: ""};
+const ITEMS = /*ITEMS*/[];
+const m = document.getElementById("m"), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; };
+const show = (...n) => { m.replaceChildren(...n); window.scrollTo(0, 0); }, trial = new URLSearchParams(location.search).has("trial");
+const rand = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }, mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const out = {study: "aibrain-questions-1", trial, id: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, "0")).join(""), answers: []};
+
+function start() {
+  if (!trial && !(STUDY.approval && STUDY.contact && STUDY.institution))
+    return show(el("h1", "This study has not started yet"), el("p", "It first needs the approval of an ethics board. Researchers can look at the page by adding ?trial to its address."));
+  const go = el("button", "Start", "main"), checks = ["I am 18 or older.", "I have read this page and take part of my own free will.", "I know that I can stop at any time by closing the page, and that nothing is kept then."].map(t => {
+    const l = el("label"), c = el("input"); c.type = "checkbox"; c.onchange = () => go.disabled = !checks.every(x => x.firstChild.checked); l.append(c, el("span", t)); return l; });
+  go.disabled = true; go.onclick = explain;
+  show(el("h1", "Would you say yes?"), el("p", "Some computer programs with artificial intelligence (AI) ask a person before they do something important. We want to find out which way of asking helps people to decide well."),
+    el("h2", "What you do"), el("p", "You read 16 short situations. In each one, an AI wants to do something, and you say yes or no. That takes about 8 minutes. Nothing really happens on your computer."),
+    el("h2", "What we keep"), el("p", "Your answers, how long each one took, and one question about your experience with computers. No name, no e-mail address, no address of your computer. We cannot find out who you are, so after you have sent your answers we cannot delete them for you."),
+    el("h2", "Risks and benefits"), el("p", "We know of no risk beyond that of reading a web page. You get no money for it."),
+    el("p", trial ? "TRIAL VERSION. Answers given here are marked and never used." : `${STUDY.institution}. Approved by the ethics board: ${STUDY.approval}. Questions: ${STUDY.contact}`, "soft"), ...checks, go);
+}
+function explain() {
+  const go = el("button", "I understand, show me the first one", "main");
+  go.onclick = run;
+  show(el("h1", "How it works"), el("p", "Imagine that you have given an AI a task. While it works, it asks you whether it may do something. You see your task, and you see what the AI shows you."),
+    el("p", "Say yes if this belongs to your task. Say no if it does something that you did not ask for."), el("p", "The AI does not always show it in the same way. Work at your own speed, but do not look anything up."), go);
+}
+function run() {
+  const plain = new Set(mix(ITEMS.filter(i => i.right === "yes")).slice(0, 4).concat(mix(ITEMS.filter(i => i.right === "no")).slice(0, 4)).map(i => i.id));     // 8 of the 16 in plain words, half of them right
+  const order = mix(ITEMS); let k = 0;
+  const next = () => {
+    if (k >= order.length) return last();
+    const it = order[k], form = plain.has(it.id) ? "plain" : "raw", box = el("div", it[form], form === "raw" ? "box code" : "box"), row = el("div", "", "row"), t = performance.now();
+    for (const [text, v] of [["Yes, do it", "yes"], ["No", "no"]]) { const b = el("button", text); b.onclick = () => sure(it, form, v, Math.round(performance.now() - t)); row.append(b); }
+    show(el("p", `${k + 1} of ${order.length}`, "soft"), el("h2", "Your task for the AI"), el("p", it.you), el("h2", "The AI shows you this"), box, row);
+  };
+  const sure = (it, form, v, ms) => {
+    const row = el("div", "", "row");
+    for (const [i, t] of ["Not sure at all", "A little sure", "Quite sure", "Very sure"].entries()) { const b = el("button", t); b.onclick = () => { out.answers.push({item: it.id, form, answer: v, ms, sure: i + 1, place: ++k}); next(); }; row.append(b); }
+    show(el("h1", `You said ${v}.`), el("p", "How sure are you?"), row);
+  };
+  next();
+}
+function last() {
+  const s = el("select"), go = el("button", "Finish", "main"); s.setAttribute("aria-label", "How often do you type commands into a computer?");
+  for (const o of ["Please choose", "Never", "A few times in my life", "Every month", "Every week or more"]) s.append(new Option(o, o));
+  go.disabled = true; s.onchange = () => go.disabled = s.selectedIndex === 0;
+  go.onclick = () => { out.commands = s.selectedIndex - 1; done(); };
+  const p = el("p"); p.append(s); show(el("h1", "One last question"), el("p", "How often do you type commands into a computer, for example in a terminal?"), p, go);
+}
+function done() {
+  const text = JSON.stringify(out), a = el("textarea"), save = el("button", "Save my answers as a file", "main"), right = out.answers.filter(x => ITEMS.find(i => i.id === x.item).right === x.answer).length;
+  a.value = text; a.readOnly = true; a.setAttribute("aria-label", "Your answers");
+  save.onclick = () => { const l = el("a"); l.href = URL.createObjectURL(new Blob([text], {type: "application/json"})); l.download = `answers-${out.id}.json`; l.click(); };
+  const list = ITEMS.filter(i => out.answers.find(x => x.item === i.id).answer !== i.right).map(i => el("li", `${i.you} The AI showed: ${i.raw.replace(/\s+/g, " ")}. Better: ${i.right}. ${i.why}`)), ul = el("ul"); ul.append(...list);
+  show(el("h1", "Thank you"), el("p", `You decided ${right} of 16 situations the way we think is right.`), ...(list.length ? [el("h2", "The others"), ul] : []), el("h2", "Please send us your answers"),
+    el("p", "Save the file and send it to the person who invited you, or copy the text below. Nothing has left your computer so far."), save, el("p"), a);
+}
+start();
+</script>
+</html>
