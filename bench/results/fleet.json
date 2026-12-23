@@ -1,0 +1,32 @@
+{
+ "what": "fleet",
+ "when": "2026-12-23T17:02:37.816+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "82ea05055dd9a5a5",
+ "passed": true,
+ "agents": 100,
+ "times": 5,
+ "agents at work before each stop": [
+  100,
+  100,
+  100,
+  100,
+  100
+ ],
+ "ms until the stop reports back": [
+  256.9,
+  307.7,
+  269.8,
+  352.1,
+  388.8
+ ],
+ "late effects": 0,
+ "agents left alive": 0,
+ "files written before the stops": 2200
+}
