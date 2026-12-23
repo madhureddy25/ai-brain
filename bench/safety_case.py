@@ -4,7 +4,7 @@ import sys
 
 from common import RESULTS, ROOT
 
-from aibrain.case import build
+from case import build
 
 good, of = build(RESULTS, ROOT / "docs" / "SAFETY_CASE.md")
 print(f"docs/SAFETY_CASE.md: {good} of {of} claims shown by a passed measurement")

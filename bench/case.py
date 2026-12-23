@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .attest import measure
-from .util import canon, now_iso, sha
+from aibrain.attest import measure
+from aibrain.util import canon, now_iso, sha
 
 # claim, why we may believe it, which result shows it, how to say the number, what it does not cover
 CLAIMS = [

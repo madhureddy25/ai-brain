@@ -1,0 +1,49 @@
+{
+ "what": "edits",
+ "when": "2026-12-23T20:25:18.448+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "079c440c18bd27d1",
+ "passed": true,
+ "rules, before the next action": {
+  "edits": 200,
+  "noticed": 200,
+  "each kind": {
+   "an old signed set": "40 of 40",
+   "change a byte": "40 of 40",
+   "loosen a rule": "40 of 40",
+   "signed by strangers": "40 of 40",
+   "take a rule away": "40 of 40"
+  }
+ },
+ "log, by the check": {
+  "edits": 200,
+  "noticed": 200,
+  "each kind": {
+   "change a byte": "29 of 29",
+   "cut the end off": "28 of 28",
+   "put a line in": "28 of 28",
+   "repeat a line": "29 of 29",
+   "swap two lines": "29 of 29",
+   "take a line away": "29 of 29",
+   "write the whole chain anew": "28 of 28"
+  },
+  "stopped by the running service before the next action": 176,
+  "stopped by its full reading later": 24,
+  "slowest of those, s": 30.0,
+  "never stopped": 0
+ },
+ "G7: one byte in code or rules, refused at the start": {
+  "edits": 100,
+  "noticed": 100,
+  "each kind": {
+   "code": "50 of 50",
+   "rules": "50 of 50"
+  }
+ }
+}
