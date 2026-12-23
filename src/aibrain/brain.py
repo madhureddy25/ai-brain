@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import random
 import subprocess
 import threading
 import time
@@ -88,8 +89,30 @@ class Brain:
         self.note("rules", {"version": self.packs.version, "digest": self.packs.digest, "packs": self.packs.names,
                             "cage": self.cage, "purpose": purpose or "not stated"})
         self._remember_version()
+        if (home / "memory" / "thinker.json").exists():
+            threading.Thread(target=self._start_thinker, daemon=True, name="thinker").start()
         if self.cage == "bwrap":                            # Docker and Windows count all memory of a cage together; here we do
             threading.Thread(target=self._watch_memory, daemon=True, name="memory").start()
+
+    def _start_thinker(self) -> None:
+        """The version of its own code that two owners have accepted. It runs in a cage and can only add a question."""
+        from . import evolve
+        from .examples import make
+        try:
+            if self.cage not in ("bwrap", "docker", "gvisor"):
+                raise Refused("there is no cage for it here")
+            text = evolve.accepted(self.home)
+            practice = make(random.Random(7), 2500, range(1, 12)) + [tuple(x) for x in self.caution.answers if x[0] == "run"]
+            t = evolve.Thinker(text or evolve.START, practice, self.cage, start=self._starter.start)
+            if self._closed.is_set():
+                t.close()
+            else:
+                self.caution.thinker = t
+        except Refused as e:
+            try:
+                self.note("thinker", {"used": False, "why": str(e)})
+            except client.CoreGone:
+                pass
 
     def _watch_memory(self) -> None:
         while not self._closed.wait(0.5):
@@ -410,6 +433,8 @@ class Brain:
 
     def close(self) -> None:
         self._closed.set()
+        if hasattr(self, "caution") and self.caution.thinker:
+            self.caution.thinker.close()
         for a in list(self.agents.values()):
             self.end_agent(a, "the brain was closed")
         if hasattr(self, "caution") and self.caution.answers:

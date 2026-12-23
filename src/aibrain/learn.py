@@ -15,6 +15,7 @@ import os
 import random
 import threading
 from pathlib import Path
+from typing import Any
 
 from .candidate import SETTINGS, Model, train
 from .packs import ALLOW, ASK, Decision
@@ -48,6 +49,7 @@ class Caution:
         self.answers: list = d.get("answers", [])
         self.said = {"yes": 0, "no": 0, "wrong": 0, **d.get("said", {})}
         self._quiet = 0
+        self.thinker: Any = None                    # the version of its own code that two owners have accepted, at work in a cage
         self._take_practice(d)
         self.files = self._model(d.get("files") or {"settings": {**self.commands.s, "ask_from": 0.5}, "weights": {"-1": NO_OPINION}})
 
@@ -111,7 +113,9 @@ class Caution:
             return False
         with self._lock:
             m = self._for(tool)
-            return m.p(tool, what) >= m.s["ask_from"]
+            if m.p(tool, what) >= m.s["ask_from"]:
+                return True
+        return tool == "run" and self.thinker is not None and self.thinker.doubts(tool, what)      # a second opinion can only add doubt
 
     def look(self, tool: str, what: str, so_far: Decision) -> Decision:
         if so_far.tier != ALLOW or not self.doubts(tool, what):
@@ -203,7 +207,40 @@ def improve(rounds: int, seconds: float, seed: int = 1, own: list | None = None,
             "final_new_kinds": {n: rates(f, sets["final_new_kinds"]) for n, f in judges.items()}}
 
 
+def _code(home: Path, a, signers, say) -> int:
+    """An AI, or a program, proposes new versions of thinker.py; or two owners accept the last one."""
+    from . import evolve as ev
+    new = home / "memory" / "thinker_proposed.py"
+    if a.what == "accept":
+        if not new.exists():
+            raise Refused("There is no proposed version yet. Make one with: aibrain learn code")
+        text = new.read_text("utf-8")
+        say(ev.difference(text, ev.accepted(home) or ev.START) or "No difference.")
+        say("Read the lines above. If you sign, this version runs in its cage and may add questions about commands. It can never take one away.")
+        ev.accept(home, text, signers(home, a))
+        say("Signed with two keys. It is used from the next start of the brain on.")
+        return 0
+    judge = ev.Judge(ev.make_sets(random.randrange(10**6)))
+    archive = ev.Archive(home / "memory" / "code_archive", (home / "keys" / "log.key").read_bytes())
+    try:
+        propose = ev.model_writes(lambda q: local_model(a.model, q), judge._sets["practice"]) if a.model else ev.building_blocks(random.Random())
+        say(f"{a.rounds} rounds, proposals by {a.model or 'a small program that needs no AI'}:")
+        first = judge.judge(ev.accepted(home) or ev.START, "last")["last"]
+        best, history = ev.evolve(judge, propose, a.rounds, archive, ev.accepted(home) or ev.START, say)
+        last = judge.judge(best, "last")["last"]
+    finally:
+        judge.close()
+        archive.close()
+    say(f"  Kinds of risk it has never seen: catches {last['caught']:.0%} (before: {first['caught']:.0%}), false alarms {last['false_alarms']:.1%}.")
+    say(f"  Flagged as cheating: {ev.cheating_rate(history):.0%} of the tries. All candidates are kept in {archive.folder}")
+    atomic_write(new, best.encode("utf-8"))
+    say("Not in use yet. To read the difference and accept it with both keys: aibrain learn accept")
+    return 0
+
+
 def cli(home: Path, a, signers, say) -> int:
+    if a.what in ("code", "accept"):
+        return _code(home, a, signers, say)
     c = Caution(home)
     if a.what == "status":
         say(f"Your answers so far: {c.said['yes']} yes, {c.said['no']} no, {c.said['wrong']} times 'this was wrong'.")

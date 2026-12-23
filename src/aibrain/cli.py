@@ -303,7 +303,8 @@ def main(argv=None) -> int:
     p.add_argument("--code", help="one-time code from whoever wants the proof")
     keys(p)
     p = add("learn", cmd_learn, "Learn from your answers and improve the second checker")
-    p.add_argument("what", choices=["status", "loop", "suggest", "install"], nargs="?", default="status")
+    p.add_argument("what", choices=["status", "loop", "suggest", "install", "code", "accept"], nargs="?", default="status",
+                   help="loop: tune its settings. code: propose a new version of its own code. suggest, install: fewer questions. install and accept need both keys")
     p.add_argument("--rounds", type=int, default=60)
     p.add_argument("--seconds", type=float, default=4.0, help="time limit for each try")
     p.add_argument("--model", help="let a local Ollama model propose the changes, for example qwen3:4b")
