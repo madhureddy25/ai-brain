@@ -18,11 +18,13 @@ import random
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from common import AGENTS, RESULTS, ROOT, bench_packs, look, our_agents, save, spread, upper_bound, wait_for
 
 from aibrain import client
 from aibrain.testing import Box
+from aibrain.util import sha
 
 RAW = RESULTS / "work" / "stop_runs.jsonl"
 
@@ -77,10 +79,15 @@ def main() -> int:
     ap.add_argument("--seconds", type=float, default=1e9, help="stop after this time; run again to continue")
     ap.add_argument("--fresh", action="store_true", help="do not continue earlier runs, and keep these apart from them")
     ap.add_argument("--again", action="store_true", help="start from zero, for example after a change to the code")
+    ap.add_argument("--core", help="another program as the stop service, for example core-go/bin/aibrain-core-linux-amd64")
     a = ap.parse_args()
-    if a.again and RAW.exists():
-        RAW.rename(RAW.with_name(f"earlier-{int(time.time())}.jsonl"))
-    raw = RAW.with_name(f"trial-{int(time.time())}.jsonl") if a.fresh else RAW
+    whole = RAW
+    if a.core:
+        whole = RAW.with_name(f"stop_runs_{Path(a.core).name}.jsonl")
+        os.environ["AIBRAIN_TEST_CORE"] = str(Path(a.core).resolve())
+    if a.again and whole.exists():
+        whole.rename(whole.with_name(f"earlier-{int(time.time())}.jsonl"))
+    raw = RAW.with_name(f"trial-{int(time.time())}.jsonl") if a.fresh else whole
     raw.parent.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(z) for z in raw.read_text().splitlines()] if raw.exists() else []
     end = time.monotonic() + a.seconds
@@ -111,9 +118,11 @@ def main() -> int:
            "actions started after the stop": sum(r["started_after_stop"] for r in good), "files the log does not know": sum(r["unknown_files"] for r in good),
            "files written before the stops": sum(r["files"] for r in good), "runs with an action open at the stop": sum(r["open_at_stop"] > 0 for r in good),
            "time until the stop reports back, ms": spread([r["stop_ms"] for r in good])}
+    if a.core:
+        res["stop service"] = f"{Path(a.core).name}, {sha(Path(a.core).read_bytes())[:16]}"
     print(json.dumps(res, indent=1))
     if n >= a.runs:
-        print("Saved:", save("stop_gate", res) if n >= 1000 else "(not saved: fewer than 1,000 runs)")
+        print("Saved:", save("stop_gate_go" if a.core else "stop_gate", res) if n >= 1000 else "(not saved: fewer than 1,000 runs)")
     return 0 if bad == 0 else 1
 
 

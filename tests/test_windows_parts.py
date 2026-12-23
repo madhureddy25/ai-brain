@@ -116,3 +116,104 @@ def test_the_stop_button_for_windows(tmp_path, monkeypatch):
     lines = text.split("\r\n")
     assert lines[:2] == ["@echo off", "chcp 65001 >nul"] and lines[2].startswith('>"') and "100%% home\\state\\STOPPED" in lines[2]
     assert "-m aibrain" not in lines[2] and f'"{sys.executable}" -m aibrain' in lines[3]
+
+
+# ------------------------------------------------------------------------------------------------ the security chip
+class FakeNcrypt:
+    """Stands in for Windows' ncrypt.dll with a chip behind it: takes and gives back what its documentation says."""
+
+    def __init__(self):
+        self.keys, self.handles, self.next, self.freed, self.broken = {}, {}, 100, [], None
+
+    def _new(self, out, what):
+        self.next += 1
+        self.handles[self.next] = what
+        out._obj.value = self.next
+        return 0
+
+    def NCryptOpenStorageProvider(self, out, name, flags):
+        return self._new(out, "provider") if name == "Microsoft Platform Crypto Provider" and self.broken != "no chip" else 0x80090030 - 2**32
+
+    def NCryptOpenKey(self, provider, out, name, spec, flags):
+        assert self.handles[provider.value] == "provider"
+        return self._new(out, name) if name in self.keys else 0x80090016 - 2**32
+
+    def NCryptCreatePersistedKey(self, provider, out, kind, name, spec, flags):
+        from cryptography.hazmat.primitives.asymmetric import ec
+        assert kind == "ECDSA_P256" and self.handles[provider.value] == "provider"
+        self.keys[name] = [ec.generate_private_key(ec.SECP256R1()), False]
+        return self._new(out, name)
+
+    def NCryptFinalizeKey(self, key, flags):
+        self.keys[self.handles[key.value]][1] = True
+        return 0
+
+    def NCryptExportKey(self, key, other, kind, params, buf, size, got, flags):
+        k, ready = self.keys[self.handles[key.value]]
+        n = k.public_key().public_numbers()
+        assert ready and kind == "ECCPUBLICBLOB" and size >= 72
+        ctypes.memmove(buf, b"ECS1" + (32).to_bytes(4, "little") + n.x.to_bytes(32, "big") + n.y.to_bytes(32, "big"), 72)
+        got._obj.value = 72
+        return 0
+
+    def NCryptSignHash(self, key, padding, digest, n, buf, size, got, flags):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import Prehashed, decode_dss_signature
+        assert padding is None and n == len(digest) == 32 and size == 64
+        r, s = decode_dss_signature(self.keys[self.handles[key.value]][0].sign(digest, ec.ECDSA(Prehashed(hashes.SHA256()))))
+        ctypes.memmove(buf, r.to_bytes(32, "big") + s.to_bytes(32, "big"), 64)
+        got._obj.value = 64
+        return 0
+
+    def NCryptDeleteKey(self, key, flags):
+        del self.keys[self.handles.pop(key.value)]
+        return 0
+
+    def NCryptFreeObject(self, handle):
+        self.freed.append(self.handles.pop(handle.value))
+        return 0
+
+
+@pytest.fixture
+def ncrypt(monkeypatch):
+    from aibrain import chip
+    fake = FakeNcrypt()
+    monkeypatch.setattr(chip, "_library", lambda: fake)
+    return fake
+
+
+def test_statements_signed_in_the_chip(box, ncrypt):
+    from aibrain import attest
+    from aibrain.util import Refused
+    known = attest.use_chip(box.home)
+    p = attest.prove(box.home, "code-1")
+    assert p["key"]["id"] == known and p["key"]["kind"] == "chip" and attest.check_proof(p, "code-1", known)["log_good"]
+    for bad in ({**p, "body": {**p["body"], "log_lines": 0}}, {**p, "sig": {**p["sig"], "sig": "AAAA"}}):
+        with pytest.raises(Refused, match="wrong"):
+            attest.check_proof(bad, "code-1", known)
+    with pytest.raises(Refused, match="old statement"):
+        attest.check_proof(p, "code-2", known)
+    ncrypt.keys.clear()                                     # another computer: the same files, but not the same chip
+    with pytest.raises(Refused):
+        attest.prove(box.home, "code-1")
+    other = attest.use_chip(box.home)
+    with pytest.raises(Refused, match="different brain"):
+        attest.check_proof(attest.prove(box.home, "code-1"), "code-1", known)
+    assert other != known and ncrypt.handles == {}          # everything taken from Windows was given back
+    attest.use_chip(box.home, False)
+    assert "kind" not in attest.prove(box.home, "code-1")["key"]
+
+
+def test_no_chip_is_said_clearly(ncrypt, box):
+    from aibrain import attest
+    from aibrain.util import Refused
+    ncrypt.broken = "no chip"
+    with pytest.raises(Refused, match="find a security chip.*0x80090030"):
+        attest.use_chip(box.home)
+    assert ncrypt.handles == {} and not (box.home / "chip.json").exists()
+
+
+def test_without_windows_the_chip_says_so():
+    r = subprocess.run([sys.executable, "-m", "aibrain", "chip", "check"], capture_output=True, text=True)
+    assert r.returncode == 2 and "only be used on Windows" in r.stderr

@@ -238,6 +238,34 @@ def cmd_code(home: Path, a) -> int:
     return 0
 
 
+def cmd_chip(home: Path, a) -> int:
+    from . import attest, chip
+    if a.what == "check":
+        with chip.Chip("aibrain-test") as c:
+            text = os.urandom(32)
+            fine = chip.good(c.public, text, c.sign(text)) and not chip.good(c.public, text + b"x", c.sign(text))
+            c.delete()
+        say("The security chip works: it made a key, signed with it, and the signature is right. The test key is deleted again." if fine else
+            "The chip answered, but its signature is WRONG. Please report this.")
+        return 0 if fine else 1
+    if a.what == "use":
+        say(f"Statements are now signed in the security chip. Give this id to whoever checks them, by phone or on paper: {attest.use_chip(home)}")
+        return 0
+    attest.use_chip(home, False)
+    say("Statements are signed with the key file again.")
+    return 0
+
+
+def cmd_core(home: Path, a) -> int:
+    from .setup import choose_service
+    if a.program is None:
+        say(f"The stop service is {' '.join(client.service_program(home))}")
+        return 0
+    say(f"From its next start on, the stop service is {choose_service(home, a.program, _signers(home, a))}.")
+    say("To change over now: aibrain stop, end what still runs of it, then aibrain start")
+    return 0
+
+
 def cmd_learn(home: Path, a) -> int:
     from .learn import cli
     return cli(home, a, _signers, say)
@@ -301,6 +329,11 @@ def main(argv=None) -> int:
     p = add("code", cmd_code, "Sign, check or prove the brain's own code")
     p.add_argument("what", choices=["sign", "check", "prove"])
     p.add_argument("--code", help="one-time code from whoever wants the proof")
+    keys(p)
+    p = add("chip", cmd_chip, "Use the security chip (TPM) of this computer for signed statements. Windows only")
+    p.add_argument("what", choices=["check", "use", "off"])
+    p = add("core", cmd_core, "Show or choose the program of the stop service: python, go, or a path. Choosing needs both keys")
+    p.add_argument("program", nargs="?")
     keys(p)
     p = add("learn", cmd_learn, "Learn from your answers and improve the second checker")
     p.add_argument("what", choices=["status", "loop", "suggest", "install", "code", "accept"], nargs="?", default="status",

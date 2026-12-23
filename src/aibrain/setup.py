@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import shlex
 import sys
 import time
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from .keys import Signer, Trust
 from .packs import pack_files, sign_packs
-from .util import IS_WIN, Refused, atomic_write, canon, private_dir
+from .util import IS_WIN, Refused, atomic_write, canon, private_dir, sha
 
 
 def install_packs(home: Path, source: Path, signers: list[Signer], regions: list[str] | None = None, drop: list[str] | None = None) -> dict:
@@ -32,6 +33,31 @@ def install_packs(home: Path, source: Path, signers: list[Signer], regions: list
     for p in files:
         atomic_write(folder / p.name, p.read_bytes())
     return {**sign_packs(folder, signers), "dropped": [p.stem for p in gone]}
+
+
+GO = Path(__file__).resolve().parents[2] / "core-go" / "bin"
+
+
+def choose_service(home: Path, which: str, signers: list[Signer]) -> str:
+    """Which program is the stop service from its next start on: "python", "go" (the one that comes with this), or a path."""
+    chosen = home / "core_program.json"
+    if which == "python":
+        Trust.load(home).check("core-program", {"file": "python"}, [s.sign("core-program", {"file": "python"}) for s in signers])
+        chosen.unlink(missing_ok=True)
+        return "the Python version"
+    machine = {"x86_64": "amd64", "AMD64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine(), platform.machine())
+    path = GO / f"aibrain-core-{platform.system().lower()}-{machine}{'.exe' if IS_WIN else ''}" if which == "go" else Path(which)
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise Refused(f"There is no program {path}. To build it: see core-go/README.md") from e
+    body = {"file": path.name, "sha256": sha(data)}
+    sigs = [s.sign("core-program", body) for s in signers]
+    Trust.load(home).check("core-program", body, sigs)
+    private_dir(home / "bin")
+    atomic_write(home / "bin" / path.name, data, 0o700)
+    atomic_write(chosen, canon({"body": body, "sigs": sigs}))
+    return f"{path.name} ({len(data) / 1e6:.1f} MB, fingerprint {body['sha256'][:16]})"
 
 
 def stop_button(home: Path) -> Path:

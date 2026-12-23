@@ -35,6 +35,8 @@ class Box:
         self.project.mkdir()
         self.info = setup.init(self.home, packs)
         self.signers = self.info["signers"]
+        if os.environ.get("AIBRAIN_TEST_CORE"):             # the same tests, with another stop service
+            setup.choose_service(self.home, os.environ["AIBRAIN_TEST_CORE"], self.signers)
         self.brains: list[Brain] = []
         if start:
             self.start()

@@ -13,3 +13,4 @@ bench/results/work/
 *.pem
 *.key
 .env
+core-go/bin/

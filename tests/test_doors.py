@@ -280,3 +280,21 @@ def test_a_hanging_stop_service_is_named(box):
     r = run(box.home, "start")
     assert r.returncode == 2 and "aibrain stop" in r.stderr
     assert run(box.home, "stop").returncode == 0
+
+
+def test_only_two_owners_choose_the_program_of_the_stop_service(box, tmp_path):
+    from aibrain.setup import choose_service
+    fake = tmp_path / "service"
+    fake.write_text("#!/bin/sh\nexit 7\n")
+    before = client.service_program(box.home)
+    with pytest.raises(Refused):
+        choose_service(box.home, str(fake), box.signers[:1])
+    assert client.service_program(box.home) == before
+    choose_service(box.home, str(fake), box.signers)
+    assert client.service_program(box.home) == [str(box.home / "bin" / "service")]
+    (box.home / "bin" / "service").write_text("#!/bin/sh\nexit 8\n")
+    box.end_core()
+    with pytest.raises(Refused, match="not the one the owners have signed"):
+        client.ensure_core(box.home)
+    choose_service(box.home, "python", box.signers)
+    assert client.service_program(box.home)[1:] == ["-m", "aibrain.core"] and client.ensure_core(box.home)["ok"]

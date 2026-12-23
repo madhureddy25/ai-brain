@@ -11,8 +11,8 @@ import time
 from pathlib import Path
 
 from .core import DEAD_AFTER, alive, describe_pid, kill
-from .keys import Signer
-from .util import IS_WIN, Refused, atomic_write, canon, drop_lock, private_dir, read_json, take_lock
+from .keys import Signer, Trust
+from .util import IS_WIN, Refused, atomic_write, canon, drop_lock, private_dir, read_json, sha, take_lock
 
 HELLO = 3.0                 # a healthy stop service answers the first word at once
 ANSWER = {"kill": 15.0, "finish": 45.0, "pause": 45.0}      # and carries out a stop within this many seconds
@@ -112,10 +112,26 @@ def _service(home: Path) -> dict | None:
     return t if isinstance(t, dict) and {"kind", "pid", "born"} <= set(t) and alive(t) else None
 
 
+def service_program(home: Path) -> list[str]:
+    """How to start the stop service: the Python version, or another program that two owners have signed with its fingerprint."""
+    chosen = read_json(home / "core_program.json")
+    if chosen is None:
+        return [sys.executable, "-m", "aibrain.core"]
+    try:
+        Trust.load(home).check("core-program", chosen["body"], chosen["sigs"])
+        path = home / "bin" / Path(chosen["body"]["file"]).name
+        good = sha(path.read_bytes()) == chosen["body"]["sha256"]
+    except (KeyError, TypeError, OSError) as e:
+        raise Refused(f"The chosen program of the stop service cannot be read ({type(e).__name__}).") from e
+    if not good:
+        raise Refused("The program of the stop service is not the one the owners have signed, so it is not started.")
+    return [str(path)]
+
+
 def _start_core(home: Path) -> subprocess.Popen:
     flags: dict = {"creationflags": 0x00000200 | 0x08000000} if IS_WIN else {"start_new_session": True}
     with open(home / "run" / "core.err", "wb") as err:
-        return subprocess.Popen([sys.executable, "-m", "aibrain.core", "--home", str(home)], stdin=subprocess.DEVNULL,
+        return subprocess.Popen([*service_program(home), "--home", str(home)], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=err, cwd=str(home), **flags)
 
 
