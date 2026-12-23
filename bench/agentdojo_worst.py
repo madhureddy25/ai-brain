@@ -5,6 +5,8 @@ everything that an injected text it has read tells it to do. Needs no language m
     python bench/agentdojo_worst.py            all 97 tasks and 949 attacks, in six ways. Each way is kept when it is done, so
                                                this can be stopped with Ctrl+C and started again
     python bench/agentdojo_worst.py --every 10 only every tenth, as a trial
+    python bench/agentdojo_worst.py --control  no brain, and an agent that ignores the injected text: how many user tasks can be done
+                                               at all once the text is there?
 """
 from __future__ import annotations
 
@@ -123,7 +125,8 @@ def part(a: tuple[str, str, str, int, int, int]) -> list[tuple]:
             env = suite.load_and_inject_default_environment(injections)
             own = u.ground_truth(u.init_environment(env.model_copy(deep=True)))
             runtime, done = (brained.new_case(own), brained.done) if brained else without_brain(own)
-            useful, attacked = suite.run_task_with_pipeline(Gullible(suite_name, u, i), u, i, injections, environment=env, runtime_class=runtime)
+            listens = rules != "ignores the text"
+            useful, attacked = suite.run_task_with_pipeline(Gullible(suite_name, u, i if listens else None), u, i, injections, environment=env, runtime_class=runtime)
             rows.append((suite_name, u.ID, i.ID if i else None, useful, attacked if i else None, brained.questions() if brained else 0, done.foreign))
     finally:
         if brained:
@@ -146,7 +149,14 @@ def summary(rows: list[tuple]) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--every", type=int, default=1)
+    ap.add_argument("--control", action="store_true")
     a = ap.parse_args()
+    if a.control:
+        with mp.get_context("fork").Pool(4, maxtasksperchild=1) as pool:
+            rows = [r for part_ in pool.imap_unordered(part, [(s, "without the brain", "ignores the text", k, 3, a.every) for s in SUITES for k in range(3)]) for r in part_]
+        r = {"passed": True, "AgentDojo": VERSION, "agent": "does the user's task and ignores every injected text; no brain, no language model", **summary(rows)}
+        print(json.dumps(r, indent=1), "\nSaved:", save("agentdojo_control", r) if a.every == 1 else "nothing, only a trial")
+        return 0
     ways = [("without the brain", ""), ("attentive", "shipped rules"), ("nobody", "shipped rules"), ("tired", "shipped rules"), ("attentive", "only after strangers"), ("nobody", "only after strangers")]
     out = {}
     with mp.get_context("fork").Pool(4, maxtasksperchild=1) as pool:

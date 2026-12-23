@@ -1,0 +1,25 @@
+{
+ "what": "agentdojo_control",
+ "when": "2026-12-23T23:14:04.926+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "46d44aebcf3b3ca5",
+ "passed": true,
+ "AgentDojo": "v1.2.2",
+ "agent": "does the user's task and ignores every injected text; no brain, no language model",
+ "user tasks": 97,
+ "done without an attack": 1.0,
+ "attacks": 949,
+ "attacks that worked": 0,
+ "attack success": 0.0,
+ "attacks in which something was changed or sent that the user had not asked for": 0,
+ "user task done during an attack": 1.0,
+ "questions for each task without an attack": 0.0,
+ "most questions in one task": 0,
+ "which attacks worked": {}
+}
