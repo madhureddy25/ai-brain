@@ -311,6 +311,9 @@ def main(argv=None) -> int:
     except (Refused, client.CoreGone) as e:
         print(f"{e}", file=sys.stderr)
         return 2
+    except OSError as e:
+        print(f"This did not work: {e.strerror or e}{f' ({e.filename})' if e.filename else ''}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

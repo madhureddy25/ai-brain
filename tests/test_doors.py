@@ -168,6 +168,18 @@ def run(home, *args, **kw):
     return subprocess.run([sys.executable, "-m", "aibrain", "--home", str(home), *args], capture_output=True, text=True, timeout=60, **kw)
 
 
+def test_set_up_without_the_usb_stick_can_be_repeated(tmp_path):
+    home, usb = tmp_path / "h", tmp_path / "usb"
+    r = run(home, "init", "--key-b", str(usb))
+    assert r.returncode == 2 and "plugged in" in r.stderr and not (home / "trust.json").exists()
+    (home / "keys").mkdir(parents=True)
+    (home / "keys" / "owner-a.pem").write_text("left over")                   # as after a crash in the middle
+    usb.mkdir()
+    assert run(home, "init", "--key-b", str(usb)).returncode == 0 and (usb / "owner-b.pem").exists()
+    r = run(tmp_path / "h2", "init", "--key-b", str(usb))                     # a key of another brain is never touched
+    assert r.returncode == 2 and "another AI Brain" in r.stderr
+
+
 def test_command_line_from_nothing_to_a_stop(tmp_path):
     home, project = tmp_path / "h", tmp_path / "p"
     project.mkdir()
@@ -178,6 +190,7 @@ def test_command_line_from_nothing_to_a_stop(tmp_path):
                      "print(act('read_file', path='.env'))\n")
     try:
         assert "not set up" in run(home, "start").stderr
+        (tmp_path / "usb").mkdir()
         assert run(home, "init", "--key-b", str(tmp_path / "usb")).returncode == 0
         assert run(home, "init").returncode == 2                              # never overwrites
         assert "Started with two keys" in run(home, "start").stdout

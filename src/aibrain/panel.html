@@ -83,7 +83,7 @@ async function refresh() {
   try {
     const s = await call("/api/state"), [name, cls] = NAMES[s.mode];
     $("mode").textContent = name; $("mode").className = cls;
-    $("why").textContent = s.mode === "run" ? s.project : (s.why || "") + " To restart, two keys are needed: aibrain start";
+    $("why").textContent = s.mode === "run" ? s.project : (s.why || "stopped").replace(/\.?$/, ".") + " To restart, two keys are needed: python -m aibrain start";
     $("agents").textContent = s.agents.length ? s.agents.join(", ") : "None";
     questions(s.questions);
     $("log").replaceChildren(...s.log.map(([t, text, n]) => {

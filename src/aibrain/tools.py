@@ -82,7 +82,7 @@ class Tool:
 
 
 def _size(n: int) -> str:
-    return f"{n} bytes" if n < 1000 else f"{n / 1000:.1f} kB" if n < 1e6 else f"{n / 1e6:.1f} MB"
+    return "1 byte" if n == 1 else f"{n} bytes" if n < 1000 else f"{n / 1000:.1f} kB" if n < 1e6 else f"{n / 1e6:.1f} MB"
 
 
 class ToolHost:

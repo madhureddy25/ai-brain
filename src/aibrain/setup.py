@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 from .keys import Signer, Trust
@@ -44,8 +45,15 @@ def init(home: Path, packs: Path, key_b: Path | None = None, second_copy: Path |
     """Makes two owner keys, signs the rule packs with both, and prepares the log. Nothing is ever overwritten."""
     if (home / "trust.json").exists():
         raise Refused(f"Already set up in {home}.")
+    for what, folder in (("second key", key_b), ("second copy of the log", second_copy)):
+        if folder and not Path(folder).is_dir():
+            raise Refused(f"The folder for the {what} does not exist: {folder}. Is the USB stick plugged in?")
+    if key_b and (Path(key_b) / "owner-b.pem").exists():
+        raise Refused(f"There is already a key in {key_b}. It may belong to another AI Brain, so it is left alone. Choose another folder.")
     private_dir(home)
     keys = private_dir(home / "keys")
+    for left in keys.glob("owner-*.pem"):            # from a set-up that never finished; such a key was never in force
+        left.rename(left.with_name(f"{left.name}.unused-{time.time_ns()}"))
     a_path, b_path = keys / "owner-a.pem", (Path(key_b) if key_b else keys) / "owner-b.pem"
     a, b = Signer.new("owner-a"), Signer.new("owner-b")
     a.save(a_path, passphrase)
