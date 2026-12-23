@@ -20,6 +20,7 @@ RESULTS = ROOT / "bench" / "results"
 sys.path.insert(0, str(ROOT / "src"))
 
 from aibrain.attest import measure  # noqa: E402
+from aibrain.testing import Box  # noqa: E402
 from aibrain.util import atomic_write, canon, now_iso, sha  # noqa: E402
 
 
@@ -32,6 +33,15 @@ def bench_packs(**limits) -> Path:
     core["limits"].update({"actions_per_minute": 10**9, **limits})
     (folder / "core.json").write_text(json.dumps(core), "utf-8")
     return folder
+
+
+def bench_box(**limits) -> Box:
+    """A brain with these rules in a throw-away folder. The rules are copied into it, so nothing else is left behind."""
+    folder = bench_packs(**limits)
+    try:
+        return Box(folder)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def look(folder: Path) -> dict[str, tuple]:

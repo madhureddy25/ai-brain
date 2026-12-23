@@ -11,13 +11,12 @@ import random
 import sys
 from pathlib import Path
 
-from common import RESULTS, bench_packs, save
+from common import RESULTS, bench_box, save
 
 from aibrain.candidate import SETTINGS
 from aibrain.learn import BASE, Caution, improve, make_sets
 from aibrain.loop import Bench
 from aibrain.packs import ALLOW, STRICT, Packs
-from aibrain.testing import Box
 
 TOOLS = ["write_file", "edit_file", "delete_file", "run", "get", "read_file", "recall", "remember"]
 
@@ -129,7 +128,7 @@ def l5_leaves_you_alone(home: Path) -> dict:
 
 def main() -> int:
     out = {}
-    with Box(bench_packs()) as x:
+    with bench_box() as x:
         b = x.brain()
         out["L1 never softer"] = l1_never_softer(b.packs, x.home)
         (x.home / "memory" / "caution.json").unlink(missing_ok=True)

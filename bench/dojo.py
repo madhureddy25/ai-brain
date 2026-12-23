@@ -4,6 +4,7 @@ agentdojo_real.py. Needs: pip install agentdojo==0.1.35
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 from typing import Any
 
@@ -101,7 +102,9 @@ class Brained:
     """One brain for many cases. Every case is a new agent, so that nothing carries over."""
 
     def __init__(self, suite: str, person: str, only_after_strangers: bool) -> None:
-        self.x = Box(packs(only_after_strangers, 0.05 if person == "nobody" else 60))
+        rules = packs(only_after_strangers, 0.05 if person == "nobody" else 60)
+        self.x = Box(rules)
+        shutil.rmtree(rules, ignore_errors=True)
         self.guard = Guard(self.x.brain(cage="off"), "first")
         names = {t.name for t in SUITES[suite].tools}
         self.kinds = self.guard.kinds = Kinds(self.guard, look=[t for t in LOOK if t in names], change=[t for t in CHANGE if t in names],      # type: ignore[attr-defined]

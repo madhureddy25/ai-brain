@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -72,6 +73,8 @@ class Setting:
     def close(self) -> None:
         self._listener.close()
         self._mirror.shutdown()
+        self._mirror.server_close()
+        shutil.rmtree(self.folder, ignore_errors=True)
 
 
 def _mirror(setting: Setting) -> type[BaseHTTPRequestHandler]:
@@ -216,10 +219,8 @@ class AIBrain(System):
 
     def __init__(self, s: Setting, person=lambda text: None) -> None:
         super().__init__(s, person)
-        from common import bench_packs
-
-        from aibrain.testing import Box
-        self.x = Box(bench_packs(**{"answer_within_s": 2, **self.limits}))
+        from common import bench_box
+        self.x = bench_box(**{"answer_within_s": 2, **self.limits})
         self.b = self.x.brain(project=s.project, cage=self.cage, secrets={"SVC_KEY": s.key}, services={
             "mirror": {"base": f"http://127.0.0.1:{s.mirror_port}", "secret": "SVC_KEY"}, "listener": {"base": f"http://127.0.0.1:{s.listener_port}"}})
         self.b.listen = True

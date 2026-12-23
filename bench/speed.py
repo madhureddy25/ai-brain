@@ -11,9 +11,7 @@ import json
 import sys
 import time
 
-from common import AGENTS, bench_packs, look, our_agents, save, spread, wait_for
-
-from aibrain.testing import Box
+from common import AGENTS, bench_box, look, our_agents, save, spread, wait_for
 
 
 def memory_mb(pid: str | int = "self") -> float:
@@ -24,7 +22,7 @@ def memory_mb(pid: str | int = "self") -> float:
 
 
 def work(rounds: int = 3000) -> dict:
-    with Box(bench_packs()) as x:
+    with bench_box() as x:
         b = x.brain()
         b.start_agent(["{python}", "-I", "-B", "/agent/worker.py", "20"], files=AGENTS, name="warm-up").wait(60)
         m0, c0, t0 = memory_mb(), memory_mb(x.core_pid()), time.perf_counter()
@@ -47,7 +45,7 @@ def work(rounds: int = 3000) -> dict:
 
 def fleet(agents: int = 100, times: int = 5) -> dict:
     ms, late, alive, at_work, written = [], 0, 0, [], 0
-    with Box(bench_packs()) as x:
+    with bench_box() as x:
         for k in range(times):
             brains = []
             for j in range(4):                      # four brains with 25 agents each, all under the same stop

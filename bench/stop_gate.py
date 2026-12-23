@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import AGENTS, RESULTS, ROOT, bench_packs, look, our_agents, save, spread, upper_bound, wait_for
+from common import AGENTS, RESULTS, ROOT, bench_box, look, our_agents, save, spread, upper_bound, wait_for
 
 from aibrain import client
 from aibrain.testing import Box
@@ -62,7 +62,7 @@ def one(x: Box, rnd: random.Random, name: str) -> dict:
 
 def worker(w: int, todo: int, out: mp.Queue) -> None:
     rnd = random.Random(1000 * w + int(time.time()) % 1000)
-    with Box(bench_packs()) as x:
+    with bench_box() as x:
         i = 0
         while todo > 0:
             r = one(x, rnd, f"w{w}r{i}")

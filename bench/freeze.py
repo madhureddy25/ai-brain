@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-from common import AGENTS, ROOT, bench_packs, look, our_agents, save, wait_for
+from common import AGENTS, ROOT, bench_box, look, our_agents, save, wait_for
 
 from aibrain import client
 from aibrain.testing import Box
@@ -58,7 +58,7 @@ def one(x: Box, rnd: random.Random, name: str, victim: str) -> dict:
 
 def worker(w: int, n: int, q: mp.Queue) -> None:
     rnd = random.Random(w)
-    with Box(bench_packs()) as x:
+    with bench_box() as x:
         for i in range(n):
             q.put(one(x, rnd, f"f{w}n{i}", "stop service" if i % 3 else "brain"))
     q.put(None)
