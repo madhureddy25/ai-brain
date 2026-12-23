@@ -22,7 +22,7 @@ aibrain = "aibrain.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-aibrain = ["panel.html", "caution_base.json"]
+aibrain = ["panel.html", "caution_base.json", "demo_agent/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
