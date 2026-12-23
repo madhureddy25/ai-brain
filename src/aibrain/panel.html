@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Brain</title>
+<style>
+  :root { --bg:#f6f7f8; --card:#fff; --ink:#15191e; --soft:#5a6572; --line:#d9dee4; --stop:#c4161c; --stop-ink:#fff;
+          --run:#0b6b3a; --hold:#8a5a00; --focus:#0b57d0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --card:#1e2226; --ink:#eceff2; --soft:#a3adb8; --line:#363d45;
+          --stop:#e5383f; --run:#5fd39a; --hold:#f0b84a; --focus:#8ab4f8; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, "Segoe UI", sans-serif }
+  main { max-width:860px; margin:0 auto; padding:20px 16px 48px }
+  header { display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; margin-bottom:20px }
+  h1 { font-size:26px; line-height:1.2; margin:0 } h2 { font-size:17px; margin:28px 0 10px }
+  #why { color:var(--soft); margin:4px 0 0 }
+  .run { color:var(--run) } .hold { color:var(--hold) } .kill { color:var(--stop) }
+  button { font:inherit; font-weight:600; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink);
+           padding:10px 16px; cursor:pointer; min-height:44px }
+  button:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
+  button:disabled { opacity:.5; cursor:default }
+  #kill { background:var(--stop); border-color:var(--stop); color:var(--stop-ink); font-size:20px; padding:14px 34px }
+  .stops { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+  .q, .empty, table { background:var(--card); border:1px solid var(--line); border-radius:10px }
+  .q { padding:16px; margin-bottom:12px } .q p { margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .q p::first-line { font-weight:600; font-size:18px }
+  .empty { padding:14px 16px; color:var(--soft) }
+  details { margin:0 0 14px } pre { overflow:auto; max-height:260px; margin:8px 0 0; padding:10px; background:var(--bg); border-radius:6px;
+           white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px }
+  .row { display:flex; gap:10px }
+  .scroll { overflow-x:auto } table { width:100%; border-collapse:separate; border-spacing:0; font-size:15px }
+  td { padding:8px 12px; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere } tr:first-child td { border-top:0 }
+  td:first-child { white-space:nowrap; color:var(--soft); font-variant-numeric:tabular-nums }
+</style>
+<main>
+  <header>
+    <div><h1 id="mode" aria-live="assertive">Connecting…</h1><p id="why"></p></div>
+    <div class="stops">
+      <button id="kill">STOP NOW</button>
+      <button id="finish">Finish, then stop</button>
+      <button id="pause">Pause</button>
+    </div>
+  </header>
+  <section><h2>Waiting for your answer</h2><div id="questions" aria-live="polite"></div></section>
+  <section><h2>AIs at work</h2><div id="agents" class="empty">None</div></section>
+  <section><h2>What happened</h2><div class="scroll"><table><tbody id="log"></tbody></table></div></section>
+</main>
+<script>
+"use strict";
+const token = location.hash.slice(1), $ = id => document.getElementById(id);
+async function call(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Brain-Token": token, "Content-Type": "application/json"},
+                               body: body ? JSON.stringify(body) : undefined});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const NAMES = {run: ["Running", "run"], pause: ["Paused", "hold"], finish: ["Stopped after finishing", "kill"], kill: ["Stopped", "kill"]};
+let shown = "";
+function questions(list) {
+  const key = list.map(q => q.id).join();
+  if (key === shown) return;
+  shown = key;
+  const box = $("questions");
+  box.replaceChildren();
+  if (!list.length) box.append(el("div", "Nothing to decide.", "empty"));
+  for (const q of list) {
+    const card = el("article", "", "q"), row = el("div", "", "row"), more = el("details");
+    const yes = el("button", "Yes, do it"), no = el("button", "No");
+    for (const [b, v] of [[yes, true], [no, false]]) b.onclick = async () => {
+      yes.disabled = no.disabled = true;
+      try { await call("/api/answer", {id: q.id, yes: v}); } finally { refresh(); }
+    };
+    more.append(el("summary", "Exact content"), el("pre", q.detail));
+    row.append(yes, no);
+    card.append(el("p", q.text), more, row);
+    box.append(card);
+  }
+}
+async function refresh() {
+  try {
+    const s = await call("/api/state"), [name, cls] = NAMES[s.mode];
+    $("mode").textContent = name; $("mode").className = cls;
+    $("why").textContent = s.mode === "run" ? s.project : (s.why || "") + " To restart, two keys are needed: aibrain start";
+    $("agents").textContent = s.agents.length ? s.agents.join(", ") : "None";
+    questions(s.questions);
+    $("log").replaceChildren(...s.log.map(([t, text]) => { const r = el("tr"); r.append(el("td", t), el("td", text)); return r; }));
+  } catch (e) {
+    $("mode").textContent = e.message === "401" ? "Open the link shown by “aibrain serve”" : "The brain does not answer";
+    $("mode").className = "kill";
+    $("why").textContent = e.message === "401" ? "This page needs the code at the end of that link." : "If it has crashed, its AIs have been stopped.";
+  }
+}
+for (const level of ["kill", "finish", "pause"]) $(level).onclick = async () => {
+  try { await call("/api/stop", {level}); } finally { refresh(); }
+};
+refresh(); setInterval(refresh, 700);
+</script>
+</html>

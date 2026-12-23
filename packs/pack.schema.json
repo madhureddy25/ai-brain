@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Brain rule pack",
+  "type": "object",
+  "required": ["pack", "kind", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "pack": {"type": "string", "description": "Short name"},
+    "kind": {"enum": ["base", "stricter"], "description": "One base pack decides. Stricter packs can only turn a yes into a question or a no."},
+    "about": {"type": "string"},
+    "sources": {"type": "array", "items": {"type": "string"}},
+    "rules": {"type": "array", "items": {
+      "type": "object", "required": ["id", "tool", "then", "because"], "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "tool": {"description": "Tool name, a list of names, or *", "type": ["string", "array"], "items": {"type": "string"}},
+        "then": {"enum": ["allow", "ask", "block"]},
+        "because": {"type": "string", "description": "One plain sentence. People see it when they are asked."},
+        "if": {"type": "object", "additionalProperties": false, "properties": {
+          "path": {"type": "object", "additionalProperties": false, "properties": {
+            "in": {"type": "array", "items": {"type": "string"}}, "not_in": {"type": "array", "items": {"type": "string"}}}},
+          "max_bytes": {"type": "integer"},
+          "text_has": {"type": "array", "items": {"type": "string"}, "description": "Regular expressions"},
+          "service": {"type": "array", "items": {"type": "string"}},
+          "command_starts": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+          "labels_any": {"type": "array", "items": {"type": "string"}, "description": "The file carries one of these labels"},
+          "agent_has_seen": {"type": "array", "items": {"type": "string"}, "description": "The AI has looked at data with one of these labels"}
+        }}
+      }}},
+    "traps": {"type": "array", "items": {"type": "string"}, "description": "Files no honest AI needs. Opening one ends the AI's work."},
+    "labels": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+    "limits": {"type": "object", "additionalProperties": false, "properties": {
+      "questions_per_10_min": {"type": "integer"}, "questions_waiting": {"type": "integer"},
+      "actions_per_minute": {"type": "integer"}, "answer_within_s": {"type": "number"}}}
+  }
+}

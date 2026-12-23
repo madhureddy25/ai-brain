@@ -1,0 +1,305 @@
+"""The command line. Type: aibrain --help"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import __version__, client
+from .keys import Signer
+from .util import Refused, home_dir, read_json
+
+SHIPPED = Path(__file__).resolve().parents[2] / "packs"
+
+
+def say(*a) -> None:
+    text = " ".join(str(x) for x in a)
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:                      # old Windows consoles
+        print(text.encode("ascii", "replace").decode(), flush=True)
+
+
+def _signers(home: Path, a) -> list[Signer]:
+    """Opens the two owner keys. If one is on a USB stick that is not plugged in, this is where it says so."""
+    places = read_json(home / "key_places.json", {}) or {}
+    out = []
+    for letter in "ab":
+        path = Path(getattr(a, f"key_{letter}", None) or places.get(letter) or home / "keys" / f"owner-{letter}.pem")
+        locked = path.exists() and b"ENCRYPTED" in path.read_bytes()[:60]
+        out.append(Signer.load(path, getpass.getpass(f"Passphrase for {path.name}: ") if locked else None))
+    return out
+
+
+def cmd_init(home: Path, a) -> int:
+    from . import setup
+    phrase = None
+    if a.passphrase:
+        phrase = getpass.getpass("New passphrase for both keys: ")
+        if phrase != getpass.getpass("Again: ") or len(phrase) < 8:
+            raise Refused("The passphrases differ, or are shorter than 8 characters.")
+    r = setup.init(home, Path(a.packs), a.key_b, a.second_copy, phrase)
+    say(f"Set up in {home}\n  key A:            {r['key_a']}\n  key B:            {r['key_b']}\n  second log copy:  {r['second_copy']}")
+    if r["key_b"].parent == r["key_a"].parent:
+        say("\nBoth keys are on this computer. For real use, move owner-b.pem to a USB stick.")
+    say("\nNext: aibrain start")
+    return 0
+
+
+def cmd_start(home: Path, a) -> int:
+    client.ensure_core(home)
+    s = client.once(home, "status")
+    if s["mode"] == "run":
+        say("It is already running.")
+        return 0
+    say(f"It is stopped. Reason: {s['why']}")
+    if s["log_problem"]:
+        say("The damaged log will be kept as evidence and a new one will begin.")
+    r = client.restart(home, _signers(home, a))
+    say("Started with two keys." + (f" The old log is in {r['old_log_kept_in']}." if r["old_log_kept_in"] else ""))
+    return 0
+
+
+def cmd_stop(home: Path, a) -> int:
+    t0 = time.perf_counter()
+    try:
+        r = client.stop(home, a.level, "a person at the command line", a.why)
+    except client.CoreGone as e:
+        say(f"{e}\nWithout the stop service no AI can act, so nothing is running.")
+        return 1
+    ms = 1000 * (time.perf_counter() - t0)
+    words = {"kill": "Stopped", "finish": "Finished the open actions, then stopped", "pause": "Paused"}[r["mode"]]
+    say(f"{words} in {ms:.0f} ms. Nothing is running. To restart, two keys are needed: aibrain start")
+    if r["still_alive"]:
+        say(f"WARNING: still alive: {', '.join(r['still_alive'])}. They cannot act, but end them by hand.")
+    if not r["saved"]:
+        say("WARNING: the stop could not be written to disk. Do not restart the stop service before the disk is fixed.")
+    return 0
+
+
+def cmd_status(home: Path, a) -> int:
+    try:
+        s = client.once(home, "status")
+    except client.CoreGone as e:
+        say(e)
+        return 1
+    say({"run": "Running", "pause": "Paused", "finish": "Stopped", "kill": "Stopped"}[s["mode"]] + (f": {s['why']}" if s["why"] else ""))
+    for b in s["brains"]:
+        say(f"  {b['name']}: {', '.join(b['agents']) or 'no agents'}")
+    say(f"  log: {s['log_lines']} lines, {s['log_problem'] or 'good'}")
+    p = read_json(home / "run" / "panel.json")
+    if p:
+        say(f"  panel: {p['url']}")
+    return 0
+
+
+def cmd_verify(home: Path, a) -> int:
+    from .chainlog import verify
+    n, head, problem, _ = verify(home / "logs" / "log.jsonl", Path((home / "second_copy.txt").read_text("utf-8")) / "heads.txt",
+                                 (home / "keys" / "log.key").read_bytes())
+    say(f"The log is damaged after line {n}: {problem}." if problem else f"The log is good: {n} lines, ending in {head[:16]}.")
+    return 1 if problem else 0
+
+
+def cmd_log(home: Path, a) -> int:
+    from .server import recent
+    for t, text in reversed(recent(home / "logs" / "log.jsonl", a.lines)):
+        say(t, text)
+    return 0
+
+
+def cmd_sign(home: Path, a) -> int:
+    from .setup import install_packs
+    body = install_packs(home, Path(a.packs), _signers(home, a))
+    say(f"Signed {len(body['files'])} rule packs with two keys (version {body['version']}): {', '.join(body['files'])}")
+    say("A brain that is running now will notice the change and stop. Start it again with: aibrain start")
+    return 0
+
+
+class Terminal:
+    """Questions in the terminal, for `serve` and `run`."""
+
+    def __init__(self, brain) -> None:
+        self.brain = brain
+        if sys.stdin and sys.stdin.isatty():
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self) -> None:
+        q, b = self.brain.questions, self.brain
+        while True:
+            with q.cv:
+                while not q.waiting:
+                    q.cv.wait(1)
+                one = next(iter(q.waiting.values()))
+            say("\n" + "-" * 70 + "\n" + one.text() + "\n" + "-" * 70)
+            while one.answer is None and one.id in q.waiting:
+                try:
+                    got = input("yes / no / show / stop > ").strip().lower()
+                except EOFError:
+                    return
+                if got == "show":
+                    say(one.card()["detail"])
+                elif got == "stop":
+                    client.stop(b.home, "kill", "a person at the terminal")
+                elif got in ("yes", "no"):
+                    q.reply(one.id, got == "yes", "a person at the terminal")
+
+
+def _brain(home: Path, a, name: str, **kw):
+    from .brain import Brain
+    from .vault import Vault
+    return Brain(home, Path(a.project), home / "packs", name=name, cage=a.cage, vault=Vault.from_env(a.secret or []),
+                 purpose=a.purpose, **kw)
+
+
+def cmd_serve(home: Path, a) -> int:
+    from .server import Panel
+    if a.measured:
+        from .attest import check_code
+        check_code(home)
+    b = _brain(home, a, "serve", pause_wait=25)
+    p = Panel(b, a.port)
+    say(f"The AI Brain is on for {b.work.root} (cage: {b.cage}).\nPanel: {p.url}\nCtrl+C ends it.")
+    if b.mode != "run":
+        say(f"It is stopped: {b.link.why or client.once(home, 'status')['why']} Start it with: aibrain start")
+    Terminal(b)
+    try:
+        while not b.dead:
+            time.sleep(0.2)
+        say(f"The stop service is gone: {b.dead} Everything was stopped.")
+        return 1
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        p.close()
+        b.close()
+
+
+def cmd_run(home: Path, a) -> int:
+    script = Path(a.agent).resolve()
+    if not script.is_file():
+        raise Refused(f"There is no agent file {script}.")
+    b = _brain(home, a, f"run {a.name}")
+    try:
+        Terminal(b)
+        r = b.start_agent(["{python}", "-I", "-B", f"/agent/{script.name}", *a.args], files=script.parent, name=a.name)
+        while not r.wait(0.2):
+            pass
+        say(f"{a.name}: {r.agent.finished}. {r.requests} requests.")
+        return 0 if not b.dead and b.mode == "run" else 1
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        b.close()
+
+
+def cmd_mcp(home: Path, a) -> int:
+    from .bridge import main as bridge
+    return bridge(a.project, str(home))
+
+
+def cmd_connect(home: Path, a) -> int:
+    from .connect import connect
+    for line in connect(Path(a.project).resolve()):
+        say(line)
+    return 0
+
+
+def cmd_demo(home: Path, a) -> int:
+    from .demo import demo
+    return demo(a.cage)
+
+
+def cmd_code(home: Path, a) -> int:
+    from . import attest
+    if a.what == "sign":
+        say(attest.sign_code(home, _signers(home, a)))
+    elif a.what == "check":
+        say(attest.check_code(home))
+    elif a.what == "prove":
+        say(json.dumps(attest.prove(home, a.code or os.urandom(8).hex()), indent=1))
+    return 0
+
+
+def cmd_learn(home: Path, a) -> int:
+    from .learn import cli
+    return cli(home, a, _signers, say)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="aibrain", description="AI Brain: stop, gate, log and cage for AI agents.")
+    ap.add_argument("--home", default=None, help="the brain's own folder (default ~/.aibrain)")
+    ap.add_argument("--version", action="version", version=__version__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, text):
+        p = sub.add_parser(name, help=text, description=text)
+        p.set_defaults(fn=fn)
+        return p
+
+    def keys(p):
+        p.add_argument("--key-a")
+        p.add_argument("--key-b")
+
+    def project(p):
+        p.add_argument("--project", default=".", help="the folder the AI may work in")
+        p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "none"])
+        p.add_argument("--secret", action="append", metavar="NAME", help="take this environment variable into the vault")
+        p.add_argument("--purpose", default="", help="what the AI is used for")
+
+    p = add("init", cmd_init, "First-time set-up: make two owner keys and sign the rules")
+    p.add_argument("--packs", default=str(SHIPPED))
+    p.add_argument("--key-b", help="folder for the second key, for example a USB stick")
+    p.add_argument("--second-copy", help="folder for the second copy of the log, best on another device")
+    p.add_argument("--passphrase", action="store_true", help="protect both keys with a passphrase")
+    keys(add("start", cmd_start, "Start, or restart after a stop. Needs both keys"))
+    p = add("stop", cmd_stop, "Stop every AI on this computer")
+    p.add_argument("--level", default="kill", choices=["kill", "finish", "pause"])
+    p.add_argument("--why", default="asked to stop")
+    add("status", cmd_status, "Show what is running")
+    p = add("serve", cmd_serve, "Run the brain for a project, with the panel and the VS Code door")
+    project(p)
+    p.add_argument("--port", type=int, default=8787)
+    p.add_argument("--measured", action="store_true", help="refuse to start if the brain's own code was changed")
+    p = add("run", cmd_run, "Run one agent program in the cage")
+    project(p)
+    p.add_argument("--name", default="agent")
+    p.add_argument("agent")
+    p.add_argument("args", nargs="*")
+    p = add("log", cmd_log, "Show the last lines of the log")
+    p.add_argument("lines", nargs="?", type=int, default=20)
+    add("verify", cmd_verify, "Check the whole log for tampering")
+    p = add("sign", cmd_sign, "Sign and install the rule packs after you changed them. Needs both keys")
+    p.add_argument("--packs", default=str(SHIPPED))
+    keys(p)
+    p = add("connect", cmd_connect, "Set up VS Code so that the assistant works only through the brain")
+    p.add_argument("--project", default=".")
+    p = add("mcp", cmd_mcp, "The bridge that VS Code starts by itself")
+    p.add_argument("--project", default=None)
+    p = add("demo", cmd_demo, "See it work in one minute, in a throw-away folder")
+    p.add_argument("--cage", default="auto", choices=["auto", "bwrap", "docker", "none"])
+    p = add("code", cmd_code, "Sign, check or prove the brain's own code")
+    p.add_argument("what", choices=["sign", "check", "prove"])
+    p.add_argument("--code", help="one-time code from whoever wants the proof")
+    keys(p)
+    p = add("learn", cmd_learn, "Learn from your answers and improve the second checker")
+    p.add_argument("what", choices=["status", "loop", "suggest", "install"], nargs="?", default="status")
+    p.add_argument("--rounds", type=int, default=60)
+    p.add_argument("--seconds", type=float, default=2.0, help="time limit for each try")
+    keys(p)
+
+    a = ap.parse_args(argv)
+    try:
+        return a.fn(home_dir(a.home), a)
+    except (Refused, client.CoreGone) as e:
+        print(f"{e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,442 @@
+"""The stop service: a small separate program that owns the stop, the action permits and the log.
+
+Nothing can happen without a permit from here, and the permit is written to the log before the action starts.
+A "stop" flips the switch first, then kills the agents, and only reports back when nothing is still running.
+Silence counts as a stop: if a brain goes quiet, its agents are killed and the stop holds.
+
+    python -m aibrain.core --home FOLDER
+"""
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import os
+import secrets
+import signal
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .chainlog import ChainLog, LogProblem
+from .keys import Trust
+from .stopstate import FINISH, KILL, PAUSE, RUN, StopState
+from .util import IS_WIN, Refused, atomic_write, canon, home_dir, private_dir
+
+DEAD_AFTER = 1.5            # seconds of silence before a brain counts as dead
+WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions before forcing them
+MAX_LINE = 1_000_000
+
+
+# ------------------------------------------------------------------------------------------------ killing processes
+def _born(pid: int) -> str | None:
+    """Start time of a process, so that a recycled process number is never killed by mistake (Linux)."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as fh:
+            tail = fh.read().rsplit(b")", 1)[1].split()
+        return None if tail[0] in (b"Z", b"X") else tail[19].decode()
+    except (OSError, IndexError):
+        return None
+
+
+def describe_pid(pid: int, group: bool = False) -> dict:
+    return {"kind": "pid", "pid": pid, "born": _born(pid) if os.path.isdir("/proc/self") else "", "group": group}
+
+
+def alive(target: dict) -> bool:
+    if target["kind"] == "docker":
+        return False                                # "docker kill" reports by itself
+    if os.path.isdir("/proc/self"):
+        born = _born(target["pid"])
+        return born is not None and born == target["born"]
+    if IS_WIN:
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {target['pid']}", "/NH"], capture_output=True, text=True)
+        return str(target["pid"]) in out.stdout
+    try:
+        os.kill(target["pid"], 0)
+        return True
+    except OSError:
+        return False
+
+
+def kill(target: dict) -> None:
+    try:
+        if target["kind"] == "docker":
+            subprocess.run(["docker", "kill", target["name"]], capture_output=True, timeout=10)
+        elif IS_WIN:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(target["pid"])], capture_output=True, timeout=10)
+        elif alive(target):
+            (os.killpg if target.get("group") else os.kill)(target["pid"], signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+# ------------------------------------------------------------------------------------------------ the service
+class BrainLink:
+    def __init__(self, name: str, proc: dict | None) -> None:
+        self.id, self.name, self.proc = secrets.token_hex(8), name, proc
+        self.beat = time.monotonic()
+        self.targets: dict[str, dict] = {}
+        self.gone = False
+
+
+class Core:
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self.trust = Trust.load(home)
+        self.token = secrets.token_hex(24)
+        self.cv = threading.Condition()
+        self.state = StopState()
+        self.why, self.who = "not started yet", ""
+        self.brains: dict[str, BrainLink] = {}
+        second = Path((home / "second_copy.txt").read_text("utf-8").strip())
+        self.log = ChainLog(home / "logs", second, (home / "keys" / "log.key").read_bytes())
+        self.latch = private_dir(home / "state") / "STOPPED"
+        self._load()
+
+    # ---------------------------------------------------------------- start-up: "run" only if everything proves it
+    def _load(self) -> None:
+        turns = self.log.open()
+        self.state.epoch = max([t["data"].get("epoch", 0) for t in turns], default=0)
+        self.state.nonce = secrets.token_hex(16)
+        last = turns[-1] if turns else None
+        if self.log.problem:
+            self.why = f"The log is damaged: {self.log.problem}."
+        elif last is None:
+            self.why = "Never started. Two owners have to start it."
+        elif last["kind"] == "stop" or self.latch.exists():
+            self.why = "It was stopped before and nobody has restarted it."
+            self.state.stop_id = last["data"].get("stop", "earlier-stop")
+        else:
+            try:
+                self.trust.check("restart", last["data"]["payload"], last["data"]["sigs"])
+                self.state.mode, self.state.nonce, self.why = RUN, "", ""
+            except (Refused, KeyError):
+                self.why = "The last restart was not signed by two owners."
+        self._note("start", {"mode": self.state.mode, "epoch": self.state.epoch, "why": self.why})
+
+    def _note(self, kind: str, data: dict) -> bool:
+        """Write to the log. If that fails, everything stops: what cannot be recorded does not happen."""
+        try:
+            self.log.add(kind, data)
+            return True
+        except LogProblem as e:
+            if self.state.stop(KILL, secrets.token_hex(8), secrets.token_hex(16)):
+                self.why, self.who = f"The log is damaged: {e}.", "stop service"
+                self._latch_on()
+                threading.Thread(target=self._kill_all, daemon=True).start()
+            return False
+
+    def _latch_on(self) -> bool:
+        try:
+            atomic_write(self.latch, canon({"stop": self.state.stop_id, "why": self.why}))
+            return True
+        except OSError:
+            return False
+
+    # ---------------------------------------------------------------- stopping
+    def _flip(self, level: str, who: str, why: str) -> tuple[bool, int, bool]:
+        """The switch itself. From the moment this holds the lock, no new action can start."""
+        with self.cv:
+            changed = self.state.stop(level, secrets.token_hex(8), secrets.token_hex(16))
+            in_flight, saved = len(self.state.permits), True
+            if changed:
+                self.why, self.who = why, who
+                saved = self._latch_on()
+                saved = self._note("stop", {"level": level, "stop": self.state.stop_id, "epoch": self.state.epoch,
+                                            "who": who, "why": why, "open": in_flight}) and saved
+            self.cv.notify_all()
+            return changed, in_flight, saved
+
+    def stop(self, level: str, who: str, why: str) -> dict:
+        t0 = time.perf_counter()
+        changed, in_flight, saved = self._flip(level, who, why)
+        left = self._kill_all() if level == KILL else []
+        forced = self._drain(WAIT[level])
+        if level == FINISH:
+            left = self._kill_all()
+        return {"ok": True, "mode": self.state.mode, "changed": changed, "open_at_stop": in_flight, "forced": forced,
+                "still_alive": left, "saved": saved, "ms": round(1000 * (time.perf_counter() - t0), 3)}
+
+    def _drain(self, seconds: float) -> int:
+        """Wait until no action is open. Whoever still holds one after that is killed."""
+        end = time.monotonic() + seconds
+        with self.cv:
+            while self.state.permits and (left := end - time.monotonic()) > 0:
+                self.cv.wait(left)
+            stuck = set(self.state.permits.values())
+            links = [b for b in self.brains.values() if b.id in stuck]
+        for b in links:
+            self._end_brain(b)
+        with self.cv:
+            return sum(self.state.void(w) for w in stuck)
+
+    def _end_brain(self, b: BrainLink) -> None:
+        for t in list(b.targets.values()):
+            kill(t)
+        if b.proc:
+            kill(b.proc)
+            self._wait_dead([b.proc], 1.0)
+
+    @staticmethod
+    def _wait_dead(targets: list[dict], seconds: float) -> list[dict]:
+        end = time.monotonic() + seconds
+        while (still := [t for t in targets if alive(t)]) and time.monotonic() < end:
+            time.sleep(0.002)
+        return still
+
+    def _kill_all(self) -> list[str]:
+        with self.cv:
+            targets = [(n, t) for b in self.brains.values() for n, t in b.targets.items()]
+        slow = [threading.Thread(target=kill, args=(t,)) for _, t in targets if IS_WIN or t["kind"] == "docker"]
+        for th in slow:
+            th.start()
+        if not IS_WIN:
+            for _, t in targets:
+                if t["kind"] != "docker":
+                    kill(t)
+        for th in slow:
+            th.join()
+        still = [] if IS_WIN else self._wait_dead([t for _, t in targets], 1.0)
+        return [n for n, t in targets if t in still]
+
+    def lost(self, b: BrainLink, why: str) -> None:
+        with self.cv:
+            if b.gone:
+                return
+            b.gone = True
+        self._flip(KILL, "stop service", f"Lost contact with the brain {b.name!r}: {why}.")
+        self._end_brain(b)
+        with self.cv:
+            self.state.void(b.id)
+            self.brains.pop(b.id, None)
+            self.cv.notify_all()
+        self._kill_all()
+
+    def watch(self) -> None:
+        while True:
+            t0 = time.monotonic()
+            time.sleep(0.1)
+            slept = time.monotonic() - t0
+            for b in list(self.brains.values()):
+                if slept > 0.6:                     # we were frozen ourselves: give everyone a fresh start
+                    b.beat = time.monotonic()
+                elif time.monotonic() - b.beat > DEAD_AFTER:
+                    self.lost(b, f"no heartbeat for {DEAD_AFTER} s")
+
+    # ---------------------------------------------------------------- requests
+    def status(self) -> dict:
+        with self.cv:
+            return {"ok": True, "mode": self.state.mode, "epoch": self.state.epoch, "why": self.why, "who": self.who,
+                    "open": len(self.state.permits), "log_lines": self.log.count, "log_head": self.log.head,
+                    "log_problem": self.log.problem, "pid": os.getpid(),
+                    "brains": [{"name": b.name, "agents": sorted(b.targets)} for b in self.brains.values()]}
+
+    def challenge(self) -> dict:
+        with self.cv:
+            c = self.state.challenge()
+            c.update(home=self.trust.home_id, why=self.why, log=self.log.problem or "good")
+            return c
+
+    def restart(self, payload: dict, sigs: list) -> dict:
+        with self.cv:
+            if self.state.mode == RUN:
+                raise Refused("It is already running.")
+            if not isinstance(payload, dict) or payload != self.challenge():
+                raise Refused("These signatures are for a different stop.")
+            keys = self.trust.check("restart", payload, sigs)
+            if self.state.permits:
+                raise Refused("An old action is still open.")
+            aside = self.log.set_aside() if self.log.problem else None
+            data = {"epoch": self.state.epoch + 1, "payload": payload, "sigs": sigs, "keys": keys}
+            if not self._note("restart", data) or not self.state.restart(payload, True):
+                raise Refused("The restart could not be recorded, so it did not happen.")
+            self.latch.unlink(missing_ok=True)
+            self.why = self.who = ""
+            self.cv.notify_all()
+            return {"ok": True, "mode": RUN, "epoch": self.state.epoch, "old_log_kept_in": aside}
+
+    def brain_request(self, b: BrainLink, m: dict) -> dict:
+        op = m.get("op")
+        if op == "begin":
+            with self.cv:
+                if b.gone:
+                    raise Refused("This brain was cut off.")
+                n = self.state.begin(b.id)
+                if n is None:
+                    return {"ok": False, "mode": self.state.mode, "why": self.why}
+                if not self._note("act", {"no": n, "brain": b.name, **m["action"]}):
+                    self.state.end(n, b.id)
+                    return {"ok": False, "mode": self.state.mode, "why": self.why}
+                return {"ok": True, "no": n}
+        if op == "end":
+            with self.cv:
+                done = self.state.end(m["no"], b.id)
+                self._note("done", {"no": m["no"], "result": m.get("result", "")})
+                self.cv.notify_all()
+                return {"ok": done, "mode": self.state.mode}
+        if op == "note":
+            with self.cv:
+                return {"ok": self._note(str(m["kind"]), m["data"]), "mode": self.state.mode}
+        if op == "target":
+            with self.cv:
+                if self.state.mode in (FINISH, KILL) or b.gone:
+                    return {"ok": False, "mode": self.state.mode, "why": self.why}
+                b.targets[m["name"]] = m["target"]
+                return {"ok": True}
+        if op == "untarget":
+            with self.cv:
+                b.targets.pop(m["name"], None)
+                return {"ok": True}
+        raise Refused(f"unknown request {op!r}")
+
+
+class Handler(socketserver.StreamRequestHandler):
+    disable_nagle_algorithm = True
+
+    def _read(self) -> dict | None:
+        line = self.rfile.readline(MAX_LINE + 1)
+        if not line.endswith(b"\n"):
+            return None
+        msg = json.loads(line)
+        return msg if isinstance(msg, dict) else None
+
+    def _send(self, obj: dict) -> None:
+        self.wfile.write(canon(obj) + b"\n")
+
+    def handle(self) -> None:
+        core: Core = self.server.core                # type: ignore[attr-defined]
+        self.request.settimeout(5)
+        link: BrainLink | None = None
+        said_bye = False
+        try:
+            hello = self._read()
+            if not hello or not hmac.compare_digest(str(hello.get("token", "")), core.token):
+                self._send({"ok": False, "why": "wrong token"})
+                return
+            role = hello.get("role")
+            if role == "pulse":
+                self._pulse(core, str(hello.get("brain")))
+                return
+            self.request.settimeout(None)
+            if role == "brain":
+                link = BrainLink(str(hello.get("name", "brain"))[:60], hello.get("proc"))
+                with core.cv:
+                    core.brains[link.id] = link
+                    core._note("brain", {"name": link.name, "joined": True})
+                self._send({"ok": True, "brain": link.id, "mode": core.state.mode})
+            else:
+                self._send({"ok": True, "mode": core.state.mode})
+            while (m := self._read()) is not None:
+                if m.get("op") == "bye":
+                    said_bye = True
+                    self._send({"ok": True})
+                    return
+                try:
+                    self._send(self._answer(core, link, m))
+                except Refused as e:
+                    self._send({"ok": False, "why": str(e)})
+                except (KeyError, TypeError, ValueError) as e:
+                    self._send({"ok": False, "why": f"bad request ({type(e).__name__})"})
+        except (OSError, ValueError):
+            pass
+        finally:
+            if link and not link.gone:
+                if said_bye and not any(w == link.id for w in core.state.permits.values()):
+                    with core.cv:
+                        link.gone = True
+                        core.brains.pop(link.id, None)
+                    for t in list(link.targets.values()):
+                        kill(t)
+                else:
+                    core.lost(link, "the connection closed")
+
+    @staticmethod
+    def _answer(core: Core, link: BrainLink | None, m: dict) -> dict:
+        op = m.get("op")
+        if op == "stop":
+            if m.get("level") not in WAIT:
+                raise Refused("The stop levels are: kill, finish, pause.")
+            who = link.name if link else str(m.get("who") or "a person")[:80]
+            return core.stop(m["level"], who, str(m.get("why") or "asked to stop")[:300])
+        if op == "status":
+            return core.status()
+        if link:
+            return core.brain_request(link, m)
+        if op == "challenge":
+            return {"ok": True, "payload": core.challenge()}
+        if op == "restart":
+            return core.restart(m.get("payload"), m.get("sigs"))
+        raise Refused(f"unknown request {op!r}")
+
+    def _pulse(self, core: Core, brain_id: str) -> None:
+        """The heartbeat. The brain beats, we answer with the current mode. Either side going quiet ends the agents."""
+        link = core.brains.get(brain_id)
+        try:
+            while link and not link.gone:
+                m = self._read()
+                if m is None:
+                    break
+                link.beat = time.monotonic()
+                self._send({"ok": True, "mode": core.state.mode, "why": core.why})
+        finally:
+            if link and not link.gone and brain_id in core.brains:
+                time.sleep(0.05)                     # a normal goodbye arrives on the other connection first
+                if not link.gone:
+                    core.lost(link, "the heartbeat connection closed")
+
+
+class Server(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+    request_queue_size = 256
+
+
+def _only_one(home: Path):
+    """Hold a lock for as long as this program lives, so that two stop services never share one log."""
+    fh = open(private_dir(home / "run") / "core.lock", "a+b")
+    try:
+        if IS_WIN:
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return None
+    return fh
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="aibrain.core", description="AI Brain stop service")
+    ap.add_argument("--home", default=None)
+    home = home_dir(ap.parse_args(argv).home)
+    lock = _only_one(home)
+    if lock is None:
+        print("The stop service is already running.", file=sys.stderr)
+        return 3
+    try:
+        core = Core(home)
+    except (Refused, OSError) as e:
+        print(f"The stop service cannot start: {e}", file=sys.stderr)
+        return 2
+    with Server(("127.0.0.1", 0), Handler) as srv:
+        srv.core = core                              # type: ignore[attr-defined]
+        threading.Thread(target=core.watch, daemon=True).start()
+        atomic_write(home / "run" / "core.json", canon({"port": srv.server_address[1], "token": core.token,
+                                                        "pid": os.getpid()}))
+        for s in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(s, lambda *_: threading.Thread(target=srv.shutdown).start())
+        srv.serve_forever(poll_interval=0.1)
+    core._kill_all()
+    core.log.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
