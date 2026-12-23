@@ -1,6 +1,6 @@
 # How the parts talk to each other
 
-Short enough to build a second version from. That has been tried: the stop service exists twice, in Python and in Go, written to this description, and either one passes the same tests. Version 0.2.
+Meant to be short enough to build a second version from. The stop service exists twice, in Python and in Go; both pass the same tests and can take turns with one log. Version 0.2.
 
 ## Parts
 
