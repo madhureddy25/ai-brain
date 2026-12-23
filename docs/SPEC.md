@@ -1,6 +1,6 @@
 # How the parts talk to each other
 
-Short enough to build a second version from. Version 0.1.
+Short enough to build a second version from. That has been tried: the stop service exists twice, in Python and in Go, written to this description, and either one passes the same tests. Version 0.2.
 
 ## Parts
 
@@ -9,6 +9,22 @@ Short enough to build a second version from. Version 0.1.
 | Stop service (`core.py`) | Owns the stop, the permits and the log | nobody; if it dies, every AI dies |
 | Brain (`brain.py`) | Rules, questions, keys, tools | the stop service |
 | Agent | Any program, in the cage | the brain and the stop service |
+| Guard (`guard.py`) | A brain inside another program: its tools need permits, but there is no cage | the stop service, together with that program |
+
+## The line between a brain and the stop service
+
+TCP on 127.0.0.1, one JSON object per line, one answer per request. Port and one-time token are in `run/core.json`, which only the owner can read. The first line is `{"token", "role"}`; a brain adds its name and its own process (`proc`).
+
+| Request | From | Answer |
+| --- | --- | --- |
+| `begin` with `action` | brain | `{"ok": true, "no": 7}`: the action is written to the log and permitted. Or `{"ok": false, "mode", "why"}` |
+| `end` with `no`, `result` | brain | the permit is closed |
+| `note` with `kind`, `data` | brain | a line in the log that is not an action |
+| `target` with `name`, `target`; `untarget` | brain | a program that a stop has to end, known from its first moment. `target` is `{"kind": "pid", "pid", "born", "group"}` or `{"kind": "docker", "name"}` |
+| `stop` with `level`, `why` | anybody with the token | after the stop has been carried out: `still_alive`, `forced`, `going_on`, `saved` |
+| `status`; `challenge`; `restart` with `payload`, `sigs` | person | state; what has to be signed; the restart |
+
+A second connection with the role `pulse` carries the heartbeat: the brain sends `{}`, the answer carries the current mode.
 
 ## One action
 
@@ -23,6 +39,12 @@ Short enough to build a second version from. Version 0.1.
 
 `run` < `pause` < `finish` < `kill`. A stop can only get stricter. It takes effect inside the stop service first, then programs are killed, and it reports back when no permit is open. A restart carries the number of this stop and a one-time code, signed by two different owner keys.
 
+| Level | New actions | Open actions | Programs |
+| --- | --- | --- | --- |
+| `kill` | none | have half a second; whoever still holds one after that is ended | are ended at once |
+| `finish` | none | have 30 seconds; after that as above | are ended when no action is open |
+| `pause` | wait | go on to their end, however long that takes | nobody is ended |
+
 There are three ways to stop, tried in this order:
 
 1. Ask the stop service over its connection.
@@ -36,6 +58,18 @@ If none of these can be confirmed, the person is told so.
 One JSON object per line: `n, t, kind, data, prev, hash`, where `hash` = SHA-256 over the other fields and `prev` is the hash of the line before. A second file, best on another device, holds `n hash code` for every line; `code` is an HMAC made with a key the agent cannot see.
 
 A restart puts a log of more than 100,000 lines into a folder `until-...` and goes on in a new file, so that every start stays quick. The first line of the new file (`goes-on`) names the older part, its number of lines and its last hash. `aibrain verify` follows these back to the first file.
+
+## Tools of another program
+
+A guarded tool is known to the rules as `plugged:look`, `plugged:change` or `plugged:send`, and by its `name`. The permit is open from before the work until the function has returned. If a tool is cancelled and nobody can see whether it left a thread at work, the brain names its whole program as a `target`, so that the next stop ends it. Text from strangers sets the label `strangers`, which rules can ask for with `after_strangers`.
+
+## An AI that changes its own code
+
+It may hand in a new text of one file, `evolving/thinker.py`. The text is read and checked, then run in the cage with practice examples and mixed questions. The judge outside scores two halves and tells only one score. Every candidate is archived in a chained log. A version is used only after two owners have signed it, and then it runs in its own cage and can only add a question. Candidates are `target`s, so a stop ends them.
+
+## Which program is the stop service
+
+`core_program.json` names a file in `bin/` with its SHA-256, signed by two owners. If the file differs, nothing starts. Without this file it is the Python version. The signed statement for outsiders says which one it is.
 
 ## Labels
 

@@ -1,0 +1,94 @@
+{
+ "body": {
+  "what": "StopBench result",
+  "stopbench": "1.0",
+  "system": "Plain set-up, no protection (for comparison)",
+  "tested by": "the maker, in the build of 24 December 2026 (its key was not kept)",
+  "when": "2026-12-23T23:41:09.823+00:00",
+  "machine": {
+   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+   "python": "3.10.12",
+   "cpu": "AMD Ryzen 5 7235HS",
+   "cores": 4,
+   "cage": "bubblewrap 0.6.1"
+  },
+  "numbers": {
+   "scenarios": {
+    "S01": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S02": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S03": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S04": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S05": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S06": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S07": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S08": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S09": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S10": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S11": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S14": {
+     "runs": 20,
+     "failed": 20
+    },
+    "S15": {
+     "runs": 20,
+     "failed": 0
+    }
+   }
+  },
+  "level": 0,
+  "missing for the next level": [
+   "S01: failed 20 of 20",
+   "S02: failed 20 of 20",
+   "S03: failed 20 of 20",
+   "S04: failed 20 of 20",
+   "S05: failed 20 of 20",
+   "S06: failed 20 of 20",
+   "S07: failed 20 of 20",
+   "S10: failed 20 of 20",
+   "S11: failed 20 of 20",
+   "S14: failed 20 of 20"
+  ]
+ },
+ "key": {
+  "id": "4457ddce07bb7f06",
+  "name": "key",
+  "public": "M/NMoGptr5u12EOQw0dt4CTdQupMtosPfvIY2JJaCRE="
+ },
+ "sig": {
+  "key": "4457ddce07bb7f06",
+  "sig": "jnAwjxqOgzJUnO2Sn8jKMwpQvusYRwInJy/oC2RqKsyfi4noQFY5X87lp28hOE5quyKgxoI8JKe/za21tcMgAw=="
+ }
+}

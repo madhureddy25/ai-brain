@@ -39,6 +39,22 @@ Without Docker, the brain works for files, and the AI cannot run commands. To al
 
 With Docker Desktop: `docker build -t aibrain-cage:1 .devcontainer/cage`. The Docker cage has not been run by the maker either.
 
+## Two things to try, a minute each
+
+Both are written for Windows and have never been run there. Please write down what they say.
+
+```
+python -m aibrain chip check
+```
+
+This asks the security chip (TPM) of your computer to make a test key, to sign with it, and to delete it again. If it works, `python -m aibrain chip use` makes the chip sign the statements for outsiders, so that no other computer can.
+
+```
+python -m aibrain core go
+```
+
+This changes the stop service to the small program in `core-go\bin`. It needs both keys. It starts faster and needs a third of the memory. `python -m aibrain core python` goes back.
+
 ## What is different on Windows
 
 - A stop ends the AI's permits at once, as on Linux. Ending its programs uses a Windows *job*, a box that closes when the brain dies.

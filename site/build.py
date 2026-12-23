@@ -24,7 +24,7 @@ STYLE = """
 @media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1e2226;--ink:#eceff2;--soft:#a3adb8;--line:#363d45;--good:#5fd39a;--bad:#ff8a8a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",sans-serif}
 main{max-width:980px;margin:0 auto;padding:40px 18px 64px}h1{font-size:32px;line-height:1.2;margin:0 0 10px;text-wrap:balance}h2{font-size:20px;margin:44px 0 6px}
-p{max-width:68ch;margin:0 0 14px}.soft{color:var(--soft)}a{color:inherit}.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+p{max-width:68ch;margin:0 0 14px}.soft,.under{color:var(--soft)}.under{margin-top:14px}a{color:inherit}.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:10px 14px;border-top:1px solid var(--line);vertical-align:top}thead th{border-top:0;color:var(--soft);font-weight:600}
 td.n{font-variant-numeric:tabular-nums;white-space:nowrap}.level{font-weight:700;font-size:18px}.good{color:var(--good)}.bad{color:var(--bad)}code{font-size:14px;overflow-wrap:anywhere}
 """
@@ -46,6 +46,8 @@ def frameworks(path: Path) -> str:
     if not path.exists():
         return ""
     r = json.loads(path.read_text("utf-8"))
+    waiting = [f["async tool"]["own stop"] for f in r["frameworks"].values() if "async tool" in f]
+    late_async, n_async = (sum(o[k] for o in waiting) for k in ("runs with a late effect after the run had ended", "runs that ended within 2 s"))
     lines = []
     for name, f in r["frameworks"].items():
         o, b = f["ordinary tool"]["own stop"], f["ordinary tool"]["with the brain"]
@@ -56,8 +58,10 @@ def frameworks(path: Path) -> str:
     return ("<h2>Does the stop of an agent framework really stop?</h2><p>A scripted model asks for the same tool again and again. The tool is an ordinary Python function that waits 30 ms and then writes one "
             f"file. {r['runs each']} runs each, measured by us on {E(r['when'][:10])}. A late effect is a file that appears after the framework has said that the run is over.</p>"
             "<div class=scroll><table><thead><tr><th>Framework</th><th>Its own way to stop</th><th>Runs with a late effect</th><th>With the AI Brain plugged in</th></tr></thead><tbody>"
-            + "".join(lines) + "</tbody></table></div><p class=soft>The reason is the same everywhere: ordinary functions run in a thread, and Python cannot end a thread. With tools written as "
-            "<code>async</code> functions we saw no late effect. These are not mistakes of the frameworks alone; it is how the language works. The makers of the frameworks have not commented on these numbers.</p>")
+            + "".join(lines) + "</tbody></table></div><p class=under>Where there are late effects, the reason is that an ordinary function runs in a thread, and Python cannot end a thread. "
+            f"With tools written as <code>async</code> functions there was a late effect in {late_async} of {n_async} runs that ended. So this is not only the frameworks' doing; it is how the language works. "
+            "In AutoGen the run goes on after a tool was cancelled; that is a known bug, and <a href='https://github.com/microsoft/autogen/pull/8182'>a fix has been proposed</a>. "
+            "The makers of the frameworks have not commented on these numbers.</p>")
 
 
 def page(good: list[dict], extra: str) -> str:

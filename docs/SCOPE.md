@@ -12,6 +12,8 @@ The AI Brain is a program that sits between an AI agent and everything the agent
 | Rules and log | Rules are signed. The log is a chain, so edits show. |
 | Isolation | The agent runs in a cage: no network, no user files, empty environment. |
 | Many agents | One stop reaches all of them. |
+| Agents built with other frameworks | One line guards their tools: permission, questions, log and stop. But no cage. |
+| Purposes | Ten uses banned by the EU AI Act are refused or shown to a person. This relies on what the person says the purpose is. |
 | Moving machines | A speed and braking filter that sits under any planner (simulation only so far). |
 
 ## Not covered
