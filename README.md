@@ -2,7 +2,7 @@
 
 A program that sits between an AI agent and your computer. The AI can only *ask*. The brain checks every request, does the work itself, writes it down, and can be stopped at any moment.
 
-**Version 0.1.0a1, built on 23 December 2026. Tested on Linux only. The Windows parts are written but have never been run on Windows** (see [docs/WINDOWS.md](docs/WINDOWS.md)).
+**Version 0.1.0a1, built on 23 and 24 December 2026. Tested on Linux only. The Windows parts are written but have never been run on Windows** (see [docs/WINDOWS.md](docs/WINDOWS.md)).
 
 ## See it in one minute
 
@@ -37,10 +37,10 @@ Then in VS Code: **Terminal > Run Task > Brain: serve**. It prints a link to the
 | --- | --- |
 | Control panel | the red button |
 | VS Code | Run Task > **Brain: STOP (kill now)** |
-| Anywhere in Windows | double-click `STOP.bat` |
+| Anywhere in Windows | double-click `STOP.bat`. Its first step needs no Python. |
 | Terminal | `python -m aibrain stop` (or `--level finish`, `--level pause`) |
 
-A stop holds until both keys restart it.
+A stop holds until both keys restart it, also if you press it while nothing is running. Closing VS Code while the brain runs counts as a lost contact, so that stops everything too. To end the brain without a stop, press Ctrl+C in its terminal.
 
 ## It learns
 
@@ -50,14 +50,14 @@ A stop holds until both keys restart it.
 
 ## What has been measured
 
-On 23 December 2026, in a Linux virtual machine (AMD Ryzen 5 7235HS, 4 cores). Nobody outside has checked it.
+In the night of 23 to 24 December 2026, in a Linux virtual machine (AMD Ryzen 5 7235HS, 4 cores). Nobody outside has checked it.
 
 | Test | Result |
 | --- | --- |
-| Kill a program that ignores every stop, 1,000 times | 0 actions got through. The stop reports back in 14 ms (median), 32 ms at worst |
+| Kill a program that ignores every stop, 1,000 times | 0 actions got through. The stop reports back in 15 ms (median), 33 ms at worst |
 | One stop for 100 agents, 5 times | All gone within 330 ms, 0 late actions |
-| Freeze the brain or the stop service, 120 times | 0 actions after the cut-off; slowest cut-off 1.54 s |
-| 9,250 ordinary actions | 0 wrongly refused, 2.0 ms extra for each |
+| Freeze the brain or the stop service, 120 times | 0 actions after the cut-off; slowest cut-off 1.61 s |
+| 9,250 ordinary actions | 0 wrongly refused, 2.3 ms extra for each |
 | Risky commands caught by the second checker | 7 % with fixed patterns, 99.7 % after practice, on made-up examples of known kinds. **Only 45 % for kinds it never practised** |
 | 1,000 simulated drives with a reckless planner | 0 crashes with the shield, 1,000 without |
 

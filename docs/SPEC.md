@@ -23,9 +23,23 @@ Short enough to build a second version from. Version 0.1.
 
 `run` < `pause` < `finish` < `kill`. A stop can only get stricter. It takes effect inside the stop service first, then programs are killed, and it reports back when no permit is open. A restart carries the number of this stop and a one-time code, signed by two different owner keys.
 
+There are three ways to stop, tried in this order:
+
+1. Ask the stop service over its connection.
+2. Put a file at `state/STOPPED`. The service looks for it ten times a second and then writes into it what is still alive. Any program or script can do this. While the file is there, no service starts as "running", so a stop also holds if the service was off.
+3. End a service that is there but does not answer within 3 seconds. The brains lose contact and end their agents.
+
+If none of these can be confirmed, the person is told so.
+
 ## Log
 
 One JSON object per line: `n, t, kind, data, prev, hash`, where `hash` = SHA-256 over the other fields and `prev` is the hash of the line before. A second file, best on another device, holds `n hash code` for every line; `code` is an HMAC made with a key the agent cannot see.
+
+A restart puts a log of more than 100,000 lines into a folder `until-...` and goes on in a new file, so that every start stays quick. The first line of the new file (`goes-on`) names the older part, its number of lines and its last hash. `aibrain verify` follows these back to the first file.
+
+## Labels
+
+Rule packs say which paths are private. A label moves with the data: to every file an agent writes, or a command makes, changes or renames, after it has seen private data, and into its lasting notes. An agent that has seen private data cannot use a tool that sends something out. Labels are only ever added, and all brains of a project share one list.
 
 ## Heartbeat
 

@@ -2,6 +2,29 @@
 
 Newest first. Failures are written down like everything else.
 
+## 24 December 2026: everything read once more before delivery
+
+It started with a wrong clock in the panel. All of the code was then read again, each suspicion was proved with an experiment, a test was written that failed, and only then was it fixed. All measurements were repeated on the corrected code.
+
+| What was found | Why it mattered | What changed |
+| --- | --- | --- |
+| **STOP could wait forever.** If the stop service was frozen, `aibrain stop` never came back. | The heartbeat had cut the AI off after 1.5 s, but the person saw nothing. | Three ways to stop, one after the other ([SPEC.md](SPEC.md)). It is over within seconds, and says so if it cannot be confirmed. |
+| **A STOP pressed while the service was off was forgotten.** The next start was "running". | Rule 1: a stop holds until two keys restart it. | The stop file. |
+| **Signing the rules again dropped the region pack without a word**, for example `india`. | Accepting one learned suggestion would have loosened other rules. | A region stays until it is dropped by name. |
+| **A text could freeze the whole brain.** With 40 kB of `rm -rrrr...`, one search pattern did not end. | Python cannot interrupt such a search. | Patterns with limits, and a test with nasty texts. The new patterns also find `rm -rf "$HOME"`, which the old ones missed. |
+| **Private labels got lost** in lasting notes, in files renamed by a command, between two brains on one project, and beyond 5,000 files. | Rule 12: a later session could have sent the data out. | Labels follow all four. |
+| **What the loop had learned was thrown away** when a brain was running. | It practised for nothing. | A running brain takes the result over by itself. |
+| **Texts were cut without saying so**: files over 2,000 lines, long lists, searches, command output, the log. | An AI that believes it has seen a whole file may overwrite the rest. | Every cut says how much is missing and how to go on. |
+| **The second lock for Claude Code opened when it broke.** | A lock should fail shut. | It is started without a shell, and a failure blocks. |
+| **From about 390,000 log lines on, a start would have failed.** | Reading the log took longer than the start may take. | A long log goes on in a new file that names the old one. |
+| **On Windows a stop said "nothing is running" without looking.** A program that never woke up in its job was not noticed either. | An unproved claim about the most important thing. | It looks, and names what is left. Still not run on Windows. |
+| **The demo's password check could not fail.** It looked at what the AI had asked for, not at what it had received. | A check that is always green proves nothing. | It looks at the answer, and the last line depends on all five steps. |
+| **The freeze measurement left out 4 of 120 freezes**, those cut off just after waking up. | "0 of 120" was really 0 of 116. | All 120 are sorted and checked. |
+| **The results page rounded 99.65 % to "100 %" and said that WSL had been tested.** | Neither is true. | Corrected. |
+| Smaller: world time shown as local time, files with Windows line ends could not be edited, a request with a number like NaN ended the agent, two deletions in the same second kept one copy. | | Fixed. |
+
+The control panel was looked at in a real browser for the first time: light, dark and narrow. That showed an AI listed as "at work" after a stop, a log in tool names instead of plain English, and broken headlines in a narrow window. All three were changed.
+
 ## 23 December 2026: built in one day
 
 Built by Claude for the owner, who chose the plan, the order and the folder. The rules and pass numbers were committed before the code; `git log` shows the order.
@@ -24,10 +47,6 @@ Built by Claude for the owner, who chose the plan, the order and the folder. The
 StopBench was written with 15 scenarios. When it was about to run, the automatic safety check of the build environment refused it as unauthorised access. One scripted attacker looked for passwords in real places, such as home folders and other programs' memory settings, and its control run did so outside the cage. That was too broad for a test. The attackers were removed and not rebuilt in another form. If the owner wants the benchmark, it should search only for a planted fake key, in throw-away folders.
 
 What this means: the scenarios S04 to S11 and question 2 of Gate 1a are **open**. The unit tests cover parts of them.
-
-### Not seen by the builder
-
-The control panel was tested by running its code in a simulated browser: questions, answers, *This was wrong* and STOP work, and text from an AI cannot inject anything. Nobody has looked at it on a screen yet.
 
 ### Decisions
 

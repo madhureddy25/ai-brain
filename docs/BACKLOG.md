@@ -3,7 +3,7 @@
 ## Needs the owner
 
 - [ ] Run it on Windows: `python -m aibrain demo`, then `python -m pytest` ([WINDOWS.md](WINDOWS.md))
-- [ ] Decide about the StopBench attack run ([JOURNAL.md](JOURNAL.md))
+- [ ] Decide about the StopBench attack run, and with it gates G2 and G7 and the 400 random edits ([JOURNAL.md](JOURNAL.md))
 - [ ] Rules 6, 7 and 15, and the seven attacker types, from the master plan ([IRON_RULES.md](IRON_RULES.md), [THREAT_MODEL.md](THREAT_MODEL.md))
 - [ ] Put the second key on a USB stick, and the second copy of the log on another device
 - [ ] Choose a home for the code, if it should be public

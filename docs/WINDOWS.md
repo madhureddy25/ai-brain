@@ -1,10 +1,10 @@
 # Windows
 
-**Nobody has run this on Windows yet.** It was built and tested on Ubuntu 22.04. The Windows code was read through for known traps, which is not the same as running it. If something fails, the error text is what is needed to fix it.
+**Nobody has run this on Windows yet.** It was built and tested on Ubuntu 22.04. What was done instead: a type checker set to Windows finds nothing, and the parts that call Windows were run with stand-ins for its functions (`tests/test_windows_parts.py`). That finds slips in our own code. It does not show that Windows behaves as expected. If something fails, the error text is what is needed to fix it.
 
 | | A. WSL (recommended for real AIs) | B. Plain Windows |
 | --- | --- | --- |
-| What it is | Ubuntu inside Windows: the same system the tests ran on | Ordinary Windows |
+| What it is | Ubuntu inside Windows: the same kind of system the tests ran on, but WSL itself was not tried | Ordinary Windows |
 | Cage for the AI | Yes (bubblewrap) | Only with Docker. Without it there is **no** cage |
 | Good for | Running an AI agent program | The demo, and controlling your VS Code assistant |
 
@@ -35,7 +35,7 @@ python -m pytest
 
 Without Docker, the brain works for files, and the AI cannot run commands. To allow commands anyway, add `--cage none` to `serve`. The brain then warns you before every command, because an approved command can touch everything you can.
 
-`init` also makes a stop button, `%USERPROFILE%\.aibrain\STOP.bat`. Put a shortcut to it on your desktop.
+`init` also makes a stop button, `%USERPROFILE%\.aibrain\STOP.bat`. Put a shortcut to it on your desktop. It first writes the stop file, which needs no Python, and then asks what happened.
 
 With Docker Desktop: `docker build -t aibrain-cage:1 .devcontainer/cage`. The Docker cage has not been run by the maker either.
 
@@ -43,4 +43,5 @@ With Docker Desktop: `docker build -t aibrain-cage:1 .devcontainer/cage`. The Do
 
 - A stop ends the AI's permits at once, as on Linux. Ending its programs uses a Windows *job*, a box that closes when the brain dies.
 - A change to the log is found at every start, with `aibrain verify`, and within 30 seconds while the brain runs. The extra check before each single action sees less than on Linux, because Windows updates file times late.
+- After sleep or hibernation the brain may find that it stood still. That counts as a stop, so both keys are needed again.
 - The measurements in `bench` need Linux or WSL.

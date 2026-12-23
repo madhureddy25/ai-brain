@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `.mcp.json` | Copilot and Claude Code | Starts the bridge, which offers the brain's tools |
 | `.github/agents/ai-brain.agent.md` | Copilot | An agent called **AI Brain** that has only those tools. Choose it in the chat's agent list. |
-| `.claude/settings.json` | Claude Code | Switches its own file, command and web tools off, and refuses any tool that is not the brain's |
+| `.claude/settings.json` | Claude Code | Switches its own file, command and web tools off, and refuses any tool that is not the brain's. If that second check itself breaks, the tool is blocked; this needs Claude Code 2.1.295 or later. |
 
 The plan named `.vscode/mcp.json`. VS Code's own documentation now says to use `.mcp.json` in the project folder; the old place stops working in February 2027 (checked on 23 December 2026).
 

@@ -457,8 +457,9 @@ def test_a_stop_works_although_the_address_of_the_service_is_lost(box):
 
 def test_the_stop_button_needs_no_python(box):
     b, a = box.brain(), box.agent()
-    button = (box.home / "stop.sh").read_text().splitlines()
-    assert "-m aibrain" not in button[1] and "STOPPED" in button[1]
+    if not IS_WIN:                                                          # for STOP.bat see test_windows_parts.py
+        line = (box.home / "stop.sh").read_text().splitlines()[1]
+        assert "-m aibrain" not in line and "STOPPED" in line
     (box.home / "state" / "STOPPED").write_text('{"who":"the stop button","why":"double-clicked"}')        # what line 2 does
     end = time.monotonic() + 3
     while client.once(box.home, "status")["mode"] == "run" and time.monotonic() < end:
