@@ -70,6 +70,9 @@ class ChainLog:
         self.problem: str | None = None
         self._fds: list[int] = []
         self._seen: list[tuple] = []
+        self._sizes = [0, 0]
+        self._last = b""                               # our last line, compared with the file before the next one
+        self._sums: list = []                          # running checksums of both files, for the full check
         self._synced = time.monotonic()
 
     def open(self) -> list[dict]:
@@ -81,26 +84,34 @@ class ChainLog:
     def _attach(self) -> None:
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
         self._fds = [os.open(p, flags, 0o600) for p in (self.path, self.second)]
+        whole = [p.read_bytes() for p in (self.path, self.second)]
+        self._sums, self._sizes = [hashlib.sha256(w) for w in whole], [len(w) for w in whole]
+        self._last = b"".join(whole[0].splitlines(keepends=True)[-1:])
         self._seen = [self._look(p) for p in (self.path, self.second)]
 
     @staticmethod
     def _look(path: Path) -> tuple:
         s = os.stat(path)
-        return s.st_size, s.st_mtime_ns, s.st_ino, 0 if os.name == "nt" else s.st_ctime_ns
+        if os.name == "nt":                             # Windows updates the times of an open file late, which would look
+            return s.st_size, s.st_ino                  # like an edit. A full check runs at every start and with "verify".
+        return s.st_size, s.st_mtime_ns, s.st_ino, s.st_ctime_ns
 
     def add(self, kind: str, data: dict) -> dict:
         """Writes one line. If the files changed since our last line, nothing is written and the caller must stop."""
         if self.problem:
             raise LogProblem(self.problem)
         try:
-            if [self._look(p) for p in (self.path, self.second)] != self._seen:
+            if [self._look(p) for p in (self.path, self.second)] != self._seen or not self._last_line_is_ours():
                 raise LogProblem("the log was changed by something else")
             rec = {"n": self.count + 1, "t": now_iso(), "kind": kind, "data": data, "prev": self.head}
             rec["hash"] = _hash(rec)
             parts = (canon(rec) + b"\n", f"{rec['n']} {rec['hash']} {_mac(self.key, rec['n'], rec['hash'])}\n".encode())
-            for fd, part in zip(self._fds, parts, strict=True):
+            for i, (fd, part) in enumerate(zip(self._fds, parts, strict=True)):
                 if os.write(fd, part) != len(part):
                     raise LogProblem("the disk is full")
+                self._sums[i].update(part)
+                self._sizes[i] += len(part)
+            self._last = parts[0]
             if kind in IMPORTANT or time.monotonic() - self._synced > 1.0:
                 for fd in self._fds:
                     os.fsync(fd)
@@ -114,6 +125,27 @@ class ChainLog:
             raise LogProblem(self.problem) from e
         self.count, self.head = rec["n"], rec["hash"]
         return rec
+
+    def _last_line_is_ours(self) -> bool:
+        with open(self.path, "rb") as fh:
+            fh.seek(max(0, self._sizes[0] - len(self._last)))
+            return fh.read(len(self._last) + 1) == self._last
+
+    def snapshot(self) -> list[tuple]:
+        """What both files must contain right now. Taken under the caller's lock; compared later without it."""
+        return [] if self.problem else [(p, n, s.hexdigest()) for p, n, s in zip((self.path, self.second), self._sizes, self._sums, strict=True)]
+
+    @staticmethod
+    def differs(snapshot: list[tuple]) -> bool:
+        """Reads both files completely. Finds an edit that kept the size and the time, too."""
+        try:
+            for path, size, want in snapshot:
+                with open(path, "rb") as fh:
+                    if hashlib.sha256(fh.read(size)).hexdigest() != want:
+                        return True
+        except OSError:
+            return True
+        return False
 
     def set_aside(self) -> str:
         """Keep the damaged files as evidence and start a new log that says so."""

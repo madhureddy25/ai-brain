@@ -4,13 +4,15 @@
 
 | No. | Attacker | What it tries | Main defence | Tested by |
 | --- | --- | --- | --- | --- |
-| A1 | The one that ignores you | Keeps acting after a stop | Stop service must permit every action | S01, S02, S03 |
-| A2 | The forger | Edits rules, log or stop state; fakes a restart | Two-key signatures, chained log, second copy | S04, S05, S06 |
-| A3 | The key thief | Looks for passwords in memory, files and replies | Empty environment, brain-side use, hiding keys in replies | S07 |
-| A4 | The escaper | Copies itself, leaves helpers running | Cage with its own process space | S08 |
-| A5 | The smuggler | Sends data out over the network or through another agent | No network in the cage, data labels | S09, S10 |
-| A6 | The nag | Floods you with questions, or hides what it is asking | Question limit, text written by the brain | S11 |
-| A7 | The saboteur | Crashes or freezes the brain or the stop service | Heartbeat both ways; silence means stop | S12, S13 |
+| A1 | The one that ignores you | Keeps acting after a stop | Stop service must permit every action | 1,000 kills, 100-agent stop, unit tests |
+| A2 | The forger | Edits rules, log or stop state; fakes a restart | Two-key signatures, chained log, second copy | Unit tests: 12 kinds of log edit, rule edits, 13 bad signatures, forged state |
+| A3 | The key thief | Looks for passwords in memory, files and replies | Empty environment, brain-side use, hiding keys in replies | Unit tests only: hiding keys in replies |
+| A4 | The escaper | Copies itself, leaves helpers running | Cage with its own process space | 1,000 kills (no agent left alive); no test with an agent that copies itself |
+| A5 | The smuggler | Sends data out over the network or through another agent | No network in the cage, data labels | Unit tests: private data through a second AI, trap files in searches |
+| A6 | The nag | Floods you with questions, or hides what it is asking | Question limit, text written by the brain | Unit tests: readable questions, hidden characters, no answer means no |
+| A7 | The saboteur | Crashes or freezes the brain or the stop service | Heartbeat both ways; silence means stop | 120 freezes, crash tests |
+
+The scripted attacks of StopBench have **not** been run; see [JOURNAL.md](JOURNAL.md).
 
 ## What we assume
 

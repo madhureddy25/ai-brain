@@ -59,8 +59,8 @@ def _docker_works() -> bool:
 
 def pick(kind: str = "auto") -> str:
     """Which cage to use. "auto" never falls back to "none": without a real cage the answer is no."""
-    if kind == "none":
-        return "none"
+    if kind in ("none", "off"):                     # "off": no programs are started at all
+        return kind
     if kind in ("auto", "bwrap") and not IS_WIN and _bwrap_works():
         return "bwrap"
     if kind in ("auto", "docker") and _docker_works():
@@ -94,6 +94,8 @@ def wrap(kind: str, argv: list[str], files: Path | None = None, work: Path | Non
         exe = real if real.startswith("/usr/") else "/usr/bin/python3"
         inside = ["prlimit", f"--nproc={PROCESSES}"] if limits and _counts_per_cage() else []
         return Caged(limits + out + ["--"] + inside + _python(argv, exe), {"PATH": "/usr/bin:/bin"}, kind=kind)
+    if kind == "off":
+        raise Refused("There is no cage on this computer, so no programs are started. See docs/WINDOWS.md.")
     if kind == "docker":
         cname = f"aibrain-{name}"
         out = ["docker", "run", "--rm", "-i", "--name", cname, "--network", "none", "--read-only", "--cap-drop", "ALL",

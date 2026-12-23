@@ -8,10 +8,24 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import cage as cages
 from . import client, setup
 from .brain import Agent, Brain
 from .cli import SHIPPED
-from .util import IS_WIN, read_json
+from .util import IS_WIN, Refused, read_json
+
+
+def test_cage() -> str:
+    """The real cage where there is one. Without it the test programs, which are ours and harmless, run in the open."""
+    if os.environ.get("AIBRAIN_TEST_CAGE"):
+        return os.environ["AIBRAIN_TEST_CAGE"]
+    try:
+        return cages.pick("auto")
+    except Refused:
+        return "none"
+
+
+test_cage.__test__ = False                          # it is a helper, not a test
 
 
 class Box:
@@ -34,6 +48,7 @@ class Box:
     def brain(self, **kw) -> Brain:
         kw.setdefault("own_process", False)
         kw.setdefault("services", {})
+        kw.setdefault("cage", test_cage())
         b = Brain(self.home, kw.pop("project", self.project), self.home / "packs", **kw)
         self.brains.append(b)
         return b
@@ -55,10 +70,13 @@ class Box:
             os.kill(pid, how or signal.SIGTERM)
         except OSError:
             return
+        if IS_WIN:                                  # there, "kill 0" would not ask, it would send Ctrl+C
+            time.sleep(0.3)
+            return
         for _ in range(300):
             try:
                 os.kill(pid, 0)
-                if not IS_WIN and Path(f"/proc/{pid}/stat").exists() and b") Z " in Path(f"/proc/{pid}/stat").read_bytes():
+                if Path(f"/proc/{pid}/stat").exists() and b") Z " in Path(f"/proc/{pid}/stat").read_bytes():
                     return
             except OSError:
                 return

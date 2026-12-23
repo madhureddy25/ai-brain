@@ -51,6 +51,7 @@ class Brain:
         self.vault = vault or Vault(secrets)
         self.cage = cages.pick(cage)
         self.dead: str | None = None
+        self.outdated: str | None = None            # set when the rules on disk are no longer the ones we loaded
         self.pause_wait = pause_wait
         self.agents: dict[str, Agent] = {}
         self._starter = _Starter()                  # one lasting thread starts all processes: see _Starter
@@ -166,6 +167,8 @@ class Brain:
             if self.link.mode == PAUSE:                     # paused at the last moment: wait, then start over
                 return self._act(agent, tool, args, why)
             raise Refused(self._stopped_text())
+        if self.dead:                                       # the permit came too late: we had already given up on the stop service
+            raise Refused(self._stopped_text())
         outcome = "ok"
         try:
             agent.last_action = time.monotonic()
@@ -248,6 +251,7 @@ class Brain:
         try:
             self.packs.check_unchanged()
         except RulesChanged as e:
+            self.outdated = str(e)
             self.halt(str(e))
             raise Refused(self._stopped_text()) from e
 
@@ -324,6 +328,8 @@ class Brain:
     def close(self) -> None:
         for a in list(self.agents.values()):
             self.end_agent(a, "the brain was closed")
+        if hasattr(self, "caution") and self.caution.answers:
+            self.caution.save()
         self.link.bye()
         self._starter.close()
 

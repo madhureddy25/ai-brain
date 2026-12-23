@@ -48,6 +48,7 @@ class Link:
             try:
                 return self._ask({"op": op, **kw})
             except (OSError, ValueError) as e:
+                self._sock.close()                  # a late answer must never be taken for the answer to a later question
                 raise CoreGone(f"The stop service does not answer ({type(e).__name__}).") from e
 
     def close(self) -> None:
@@ -62,7 +63,7 @@ class BrainSide(Link):
     """A brain's connection, plus its heartbeat. `on_dead` is called once if the stop service goes quiet or stops us."""
 
     def __init__(self, home: Path, name: str, on_mode, on_dead, own_process: bool = True) -> None:
-        super().__init__(home, "brain", name=name, proc=describe_pid(os.getpid()) if own_process else None)
+        super().__init__(home, "brain", timeout=2 * DEAD_AFTER, name=name, proc=describe_pid(os.getpid()) if own_process else None)
         self.mode, self.why = self.welcome["mode"], ""
         self._on_mode, self._on_dead, self._over = on_mode, on_dead, False
         self._home = home

@@ -77,6 +77,20 @@ def test_next_line_is_refused_after_an_edit(log):
         log.add("act", {})
 
 
+def test_an_edit_that_keeps_size_and_time_is_found_by_the_full_check(log):
+    import os
+    assert not log.differs(log.snapshot())
+    times, data = os.stat(log.path), log.path.read_bytes()
+    log.path.write_bytes(data.replace(b'"i":7', b'"i":8', 1))
+    os.utime(log.path, ns=(times.st_atime_ns, times.st_mtime_ns))
+    assert log.differs(log.snapshot())
+    log.path.write_bytes(data)
+    assert not log.differs(log.snapshot())
+    heads = log.second.read_bytes()
+    log.second.write_bytes(heads.replace(b"1 ", b"2 ", 1))
+    assert log.differs(log.snapshot())
+
+
 def test_damaged_log_is_kept_and_a_new_one_says_so(log):
     log.path.write_bytes(b"")
     assert ChainLog(log.path.parent, log.second.parent, KEY).open() == [] and problem(log)

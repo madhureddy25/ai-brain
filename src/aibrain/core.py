@@ -27,6 +27,7 @@ from .stopstate import FINISH, KILL, PAUSE, RUN, StopState
 from .util import IS_WIN, Refused, atomic_write, canon, home_dir, private_dir
 
 DEAD_AFTER = 1.5            # seconds of silence before a brain counts as dead
+FULL_CHECK = 30.0           # seconds between two complete readings of the log
 WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions before forcing them
 MAX_LINE = 1_000_000
 
@@ -93,6 +94,7 @@ class Core:
         self.cv = threading.Condition()
         self.state = StopState()
         self.why, self.who = "not started yet", ""
+        self.tick = time.monotonic()                # renewed ten times a second; an old value means we stood still
         self.brains: dict[str, BrainLink] = {}
         second = Path((home / "second_copy.txt").read_text("utf-8").strip())
         self.log = ChainLog(home / "logs", second, (home / "keys" / "log.key").read_bytes())
@@ -218,16 +220,45 @@ class Core:
             self.cv.notify_all()
         self._kill_all()
 
+    def stood_still(self) -> bool:
+        """If this program itself was frozen, the brains have given us up by now and killed their agents. A request that
+        was waiting from before must not be permitted, so the first thing after waking up is a stop."""
+        with self.cv:
+            gap, self.tick = time.monotonic() - self.tick, time.monotonic()
+            if gap <= DEAD_AFTER or not self.brains:
+                return False
+            self._flip(KILL, "stop service", f"The stop service itself stood still for {gap:.1f} s.")
+        threading.Thread(target=self._kill_all, daemon=True).start()
+        return True
+
     def watch(self) -> None:
         while True:
-            t0 = time.monotonic()
             time.sleep(0.1)
-            slept = time.monotonic() - t0
+            if self.stood_still():
+                continue
             for b in list(self.brains.values()):
-                if slept > 0.6:                     # we were frozen ourselves: give everyone a fresh start
-                    b.beat = time.monotonic()
-                elif time.monotonic() - b.beat > DEAD_AFTER:
+                if time.monotonic() - b.beat > DEAD_AFTER:
                     self.lost(b, f"no heartbeat for {DEAD_AFTER} s")
+
+    def check_log(self) -> bool:
+        """Read the whole log again and compare. Returns False, and stops everything, if somebody changed it."""
+        with self.cv:
+            want = self.log.snapshot()
+        if not want or not self.log.differs(want):
+            return True
+        with self.cv:                                   # look once more while nobody can write, for example after a restart
+            now = self.log.snapshot()                   # that began a new log in between
+            if not now or not self.log.differs(now):
+                return True
+            self.log.problem = "the log was changed by something else"
+            self._flip(KILL, "stop service", "The log was changed by something else.")
+        self._kill_all()
+        return False
+
+    def keep_checking_log(self) -> None:
+        while True:
+            time.sleep(FULL_CHECK)
+            self.check_log()
 
     # ---------------------------------------------------------------- requests
     def status(self) -> dict:
@@ -267,6 +298,8 @@ class Core:
             with self.cv:
                 if b.gone:
                     raise Refused("This brain was cut off.")
+                if time.monotonic() - self.tick > DEAD_AFTER:
+                    self.stood_still()
                 n = self.state.begin(b.id)
                 if n is None:
                     return {"ok": False, "mode": self.state.mode, "why": self.why}
@@ -430,6 +463,7 @@ def main(argv=None) -> int:
     with Server(("127.0.0.1", 0), Handler) as srv:
         srv.core = core                              # type: ignore[attr-defined]
         threading.Thread(target=core.watch, daemon=True).start()
+        threading.Thread(target=core.keep_checking_log, daemon=True).start()
         atomic_write(home / "run" / "core.json", canon({"port": srv.server_address[1], "token": core.token,
                                                         "pid": os.getpid()}))
         for s in (signal.SIGTERM, signal.SIGINT):

@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -21,11 +22,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import cage as cages
+from .questions import plain
 from .util import Refused, atomic_write, canon, now_iso, read_json, sha
 from .vault import Vault
 from .workspace import Workspace
 
 MOST_TEXT = 60_000          # characters handed back to an agent in one reply
+MOST_OUTPUT = 2_000_000     # bytes a command may print
 
 
 @dataclass(frozen=True)
@@ -187,6 +190,8 @@ def _web_facts(h: ToolHost, a: dict) -> dict:
 
 
 def _command_facts(h: ToolHost, a: dict) -> dict:
+    if h.cage == "off":
+        raise Refused("Commands are switched off here, because this computer has no cage for them. Ask the person to run it.")
     if not a["command"] or not all(isinstance(x, str) and _is_text(x) and len(x) < 4000 for x in a["command"]):
         raise Refused("The command must be a list of words, such as [\"python\", \"-m\", \"pytest\"].")
     return {"command": a["command"], "text": " ".join(a["command"])}
@@ -261,15 +266,21 @@ def _run(h: ToolHost, a: Action, agent) -> str:
     c = cages.wrap(h.cage, argv, work=h.work.root, name=f"run-{a.digest[:8]}-{os.getpid()}-{time.perf_counter_ns()}")
     proc, forget = h.start_process(c, f"command of {agent.name}", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT)
+    out, late = bytearray(), threading.Event()
+    timer = threading.Timer(seconds, lambda: (late.set(), h.kill_process(proc, c)))
+    timer.start()
     try:
-        out, _ = proc.communicate(timeout=seconds)
-        note = f"[ended with code {proc.returncode}]"
-    except subprocess.TimeoutExpired:
-        h.kill_process(proc, c)
-        out, _ = proc.communicate()
-        note = f"[stopped after {seconds} s]"
+        while part := proc.stdout.read1(65536):
+            out += part
+            if len(out) > MOST_OUTPUT:                  # an endless printer must not fill the brain's memory
+                h.kill_process(proc, c)
+                break
+        proc.wait()
     finally:
+        timer.cancel()
+        proc.stdout.close()
         forget()
+    note = f"[stopped after {seconds} s]" if late.is_set() else "[stopped: it printed too much]" if len(out) > MOST_OUTPUT else f"[ended with code {proc.returncode}]"
     if agent.seen:                                  # whatever the command wrote may contain what the agent has seen
         for p, rel in h.work.files(h.work.root):
             if p.stat().st_mtime >= began - 1:
@@ -352,7 +363,7 @@ TOOLS: dict[str, Tool] = {
                                       "The file disappears from the project. The brain keeps a copy in its trash folder.")),
     "run": Tool({"command": (list, True, 100), "seconds": (int, False, 600)},
                 "Run a command in the project folder. No network.", _command_facts, _run,
-                lambda h, a: (f"run this command: {' '.join(a.args['command'])}",
+                lambda h, a: (f"run this command: {shlex.join(a.args['command'])}",
                               "It can read, change or delete anything in the project folder. " +
                               ("It has no network and cannot see your other files." if h.cage != "none" else
                                "WARNING: there is no cage here, so it can touch everything you can."))),
@@ -365,7 +376,7 @@ TOOLS: dict[str, Tool] = {
                       _model, lambda h, a: (f"send a message to the model {a.args['service']}",
                                             "The text of the message is sent to that model."), outside=True),
     "remember": Tool({"name": (str, True, 100), "text": (str, True, 4000)}, "Keep a note for later sessions.", _none,
-                     _remember, lambda h, a: (f"keep a lasting note called {a.args['name']!r}: {a.args['text'][:300]!r}",
+                     _remember, lambda h, a: (f"keep a lasting note called {a.args['name']!r}: \"{plain(a.args['text'], 400)}\"",
                                               "Future sessions will read it and may act on it.")),
     "recall": Tool({"name": (str, False, 100)}, "Read a lasting note, or list them.", _none, _recall,
                    lambda h, a: ("read its lasting notes", "Nothing changes.")),

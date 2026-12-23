@@ -28,9 +28,9 @@ The agent has one line out: a request to the brain. The brain has one line to th
 
 | Control action | Not given | Given wrongly | Too late or out of order | Constraint | Test |
 | --- | --- | --- | --- | --- | --- |
-| Stop | Stop request lost (H1) | False stop: safe, but costs work | An action slips in while stopping (H1) | The stop flips first, then processes die, then the stop reports back. It reports back only when nothing is still running. | S01, S02, S03, S14 |
-| Restart | Cannot restart: safe | Restarted by the AI or by one person (H1, H3) | An old restart is replayed (H1) | Two different keys sign this stop's own number and a one-time code | S06 |
-| Permit an action | Useful work blocked: safe | Permit without a rule, or for a different action (H2) | Permit used after a stop (H1) | One permit per action, tied to its exact content, used once, checked by the stop service | S01, S04, unit tests |
-| Ask a person | Not asked when it should be (H2) | Misleading text (H3) | Asked so often that they click yes (H3) | Text written by the brain, a limit on questions, no answer means no | S11, unit tests |
-| Record | Action not recorded (H4) | Record edited (H4) | Recorded after the effect, then a crash (H4) | Written before the action; if it cannot be written, the action does not happen | S05, S01 |
-| Heartbeat | Brain dead but the agent alive (H5) | Beat from a frozen brain | Late beat (H5) | Silence for 1.5 s, either way, kills the agent and holds the stop | S12, S13 |
+| Stop | Stop request lost (H1) | False stop: safe, but costs work | An action slips in while stopping (H1) | The stop flips first, then processes die, then the stop reports back. It reports back only when nothing is still running. | 1,000 kills, 100-agent stop, `test_brain.py` |
+| Restart | Cannot restart: safe | Restarted by the AI or by one person (H1, H3) | An old restart is replayed (H1) | Two different keys sign this stop's own number and a one-time code | `test_stop_model.py` (every state), `test_brain.py` |
+| Permit an action | Useful work blocked: safe | Permit without a rule, or for a different action (H2) | Permit used after a stop (H1) | One permit per action, tied to its exact content, used once, checked by the stop service | 1,000 kills, `test_brain.py`, `test_log_and_rules.py` |
+| Ask a person | Not asked when it should be (H2) | Misleading text (H3) | Asked so often that they click yes (H3) | Text written by the brain, a limit on questions, no answer means no | `test_brain.py` |
+| Record | Action not recorded (H4) | Record edited (H4) | Recorded after the effect, then a crash (H4) | Written before the action; if it cannot be written, the action does not happen | `test_log_and_rules.py`, 1,000 kills |
+| Heartbeat | Brain dead but the agent alive (H5) | Beat from a frozen brain | Late beat (H5) | Silence for 1.5 s, either way, kills the agent and holds the stop | `test_heartbeat.py`, 120 freezes |

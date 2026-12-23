@@ -1,0 +1,7 @@
+{
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests"],
+  "[python]": {"editor.defaultFormatter": "charliermarsh.ruff"},
+  "json.schemas": [{"fileMatch": ["packs/*.json", "packs/regions/*.json", "!packs/pack.schema.json"], "url": "./packs/pack.schema.json"}],
+  "files.eol": "\n"
+}

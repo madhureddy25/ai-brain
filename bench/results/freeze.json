@@ -1,0 +1,19 @@
+{
+ "what": "freeze",
+ "when": "2026-12-23T17:23:35.367+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "b2f57a834f35e5bc",
+ "passed": true,
+ "freezes": 120,
+ "agent was cut off": 83,
+ "work went on after a short freeze": 33,
+ "effects after the cut": 0,
+ "slowest cut, s": 1.54,
+ "failed": []
+}

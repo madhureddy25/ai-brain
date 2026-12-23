@@ -22,7 +22,7 @@ from typing import Callable
 
 from . import cage as cages
 from .candidate import LIMITS, SETTINGS, check
-from .util import IS_WIN
+from .util import IS_WIN, Refused
 
 MARGIN = 0.002              # a smaller gain than this is treated as noise and dropped
 
@@ -51,7 +51,11 @@ class Bench:
     """Runs one candidate in the cage for at most `seconds`."""
 
     def __init__(self, train: list, questions: list, answers: list[bool], cage: str = "auto", seconds: float = 2.0) -> None:
-        self.cage, self.seconds, self.judge = cages.pick(cage), seconds, Judge(answers)
+        try:
+            self.cage = cages.pick(cage)
+        except Refused:                             # the candidate program is our own and only its numbers change, so on a
+            self.cage = "none"                      # computer without a cage the loop may still run
+        self.seconds, self.judge = seconds, Judge(answers)
         self.folder = Path(tempfile.mkdtemp(prefix="loop-"))
         (self.folder / "train.json").write_text(json.dumps(train), "utf-8")
         (self.folder / "questions.json").write_text(json.dumps(questions), "utf-8")

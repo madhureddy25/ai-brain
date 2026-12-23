@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {"label": "Brain: serve", "type": "process", "command": "${command:python.interpreterPath}",
+     "args": ["-m", "aibrain", "serve", "--project", "${workspaceFolder}"], "isBackground": true, "problemMatcher": [],
+     "presentation": {"panel": "dedicated", "reveal": "always"}},
+    {"label": "Brain: STOP (kill now)", "type": "process", "command": "${command:python.interpreterPath}",
+     "args": ["-m", "aibrain", "stop", "--why", "stopped from VS Code"], "problemMatcher": [],
+     "presentation": {"panel": "shared", "reveal": "always", "clear": true}},
+    {"label": "Brain: pause", "type": "process", "command": "${command:python.interpreterPath}",
+     "args": ["-m", "aibrain", "stop", "--level", "pause", "--why", "paused from VS Code"], "problemMatcher": []},
+    {"label": "Brain: start (two keys)", "type": "process", "command": "${command:python.interpreterPath}", "args": ["-m", "aibrain", "start"], "problemMatcher": []},
+    {"label": "Brain: status", "type": "process", "command": "${command:python.interpreterPath}", "args": ["-m", "aibrain", "status"], "problemMatcher": []},
+    {"label": "Brain: check the log", "type": "process", "command": "${command:python.interpreterPath}", "args": ["-m", "aibrain", "verify"], "problemMatcher": []},
+    {"label": "Brain: demo", "type": "process", "command": "${command:python.interpreterPath}", "args": ["-m", "aibrain", "demo"], "problemMatcher": []},
+    {"label": "Learn: run the loop", "type": "process", "command": "${command:python.interpreterPath}", "args": ["-m", "aibrain", "learn", "loop"], "problemMatcher": []},
+    {"label": "Tests", "type": "process", "command": "${command:python.interpreterPath}", "args": ["-m", "pytest"], "group": {"kind": "test", "isDefault": true}, "problemMatcher": []},
+    {"label": "Bench: smoke", "type": "process", "command": "${command:python.interpreterPath}", "args": ["bench/run_all.py", "smoke"], "problemMatcher": []},
+    {"label": "Bench: full", "type": "process", "command": "${command:python.interpreterPath}", "args": ["bench/run_all.py", "full"], "problemMatcher": []},
+    {"label": "Docs: build safety case", "type": "process", "command": "${command:python.interpreterPath}", "args": ["bench/safety_case.py"], "problemMatcher": []}
+  ]
+}

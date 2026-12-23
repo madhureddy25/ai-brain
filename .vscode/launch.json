@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {"name": "Brain", "type": "debugpy", "request": "launch", "module": "aibrain", "args": ["serve", "--project", "${workspaceFolder}"], "justMyCode": true, "subProcess": true},
+    {"name": "One agent under the brain", "type": "debugpy", "request": "launch", "module": "aibrain",
+     "args": ["run", "--project", "${workspaceFolder}", "${file}"], "justMyCode": true},
+    {"name": "Stop service only", "type": "debugpy", "request": "launch", "module": "aibrain.core"},
+    {"name": "This test file", "type": "debugpy", "request": "launch", "module": "pytest", "args": ["${file}", "-x"]}
+  ]
+}

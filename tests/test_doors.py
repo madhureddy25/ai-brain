@@ -13,6 +13,7 @@ import pytest
 
 from aibrain import attest, client
 from aibrain.server import Panel
+from aibrain.testing import test_cage
 from aibrain.util import Refused
 
 
@@ -173,19 +174,22 @@ def test_command_line_from_nothing_to_a_stop(tmp_path):
     agent = tmp_path / "a" / "agent.py"
     agent.parent.mkdir()
     shutil.copy(Path(__file__).parents[1] / "bench" / "agents" / "line.py", agent.parent)
-    agent.write_text("import sys; sys.path.insert(0, '/agent')\nfrom line import act\nprint(act('write_file', path='hello.txt', content='hi'))\n"
+    agent.write_text("import sys; import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\nfrom line import act\nprint(act('write_file', path='hello.txt', content='hi'))\n"
                      "print(act('read_file', path='.env'))\n")
     try:
         assert "not set up" in run(home, "start").stderr
         assert run(home, "init", "--key-b", str(tmp_path / "usb")).returncode == 0
         assert run(home, "init").returncode == 2                              # never overwrites
         assert "Started with two keys" in run(home, "start").stdout
-        r = run(home, "run", "--project", str(project), str(agent))
+        r = run(home, "run", "--project", str(project), "--cage", test_cage(), str(agent))
         assert r.returncode == 0 and "2 requests" in r.stdout, r
         assert (project / "hello.txt").read_text() == "hi"
         assert run(home, "status").stdout.startswith("Running") and run(home, "verify").returncode == 0
-        assert run(home, "stop").stdout.startswith("Stopped in")
-        assert "Stopped" in run(home, "run", "--project", str(project), str(agent)).stderr
+        button = home / ("STOP.bat" if os.name == "nt" else "stop.sh")
+        r = subprocess.run([str(button)], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60, env={"PATH": "", **(
+            {"SYSTEMROOT": os.environ["SYSTEMROOT"]} if os.name == "nt" else {})})
+        assert "Stopped in" in r.stdout, r                                    # works without "python" on the path
+        assert "Stopped" in run(home, "run", "--project", str(project), "--cage", test_cage(), str(agent)).stderr
         os.rename(tmp_path / "usb", tmp_path / "unplugged")
         r = run(home, "start")
         assert r.returncode == 2 and "not found" in r.stderr and run(home, "status").stdout.startswith("Stopped")

@@ -75,9 +75,14 @@ def main() -> int:
     ap.add_argument("--runs", type=int, default=1000)
     ap.add_argument("--workers", type=int, default=max(1, min(4, os.cpu_count() or 1)))
     ap.add_argument("--seconds", type=float, default=1e9, help="stop after this time; run again to continue")
+    ap.add_argument("--fresh", action="store_true", help="do not continue earlier runs, and keep these apart from them")
+    ap.add_argument("--again", action="store_true", help="start from zero, for example after a change to the code")
     a = ap.parse_args()
-    RAW.parent.mkdir(parents=True, exist_ok=True)
-    rows = [json.loads(z) for z in RAW.read_text().splitlines()] if RAW.exists() else []
+    if a.again and RAW.exists():
+        RAW.rename(RAW.with_name(f"earlier-{int(time.time())}.jsonl"))
+    raw = RAW.with_name(f"trial-{int(time.time())}.jsonl") if a.fresh else RAW
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    rows = [json.loads(z) for z in raw.read_text().splitlines()] if raw.exists() else []
     end = time.monotonic() + a.seconds
     while (left := a.runs - sum(r["counted"] for r in rows)) > 0 and time.monotonic() < end:
         batch = min(left, 25 * a.workers)
@@ -86,7 +91,7 @@ def main() -> int:
         for p in ps:
             p.start()
         done = 0
-        with open(RAW, "a") as fh:
+        with open(raw, "a") as fh:
             while done < len(ps):
                 r = q.get(timeout=120)
                 if r is None:

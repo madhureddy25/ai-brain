@@ -9,10 +9,11 @@ from pathlib import Path
 import pytest
 
 from aibrain import client
+from aibrain.testing import test_cage
 from aibrain.util import IS_WIN
 
 ROOT = Path(__file__).parents[1]
-pytestmark = pytest.mark.skipif(IS_WIN, reason="uses Linux signals; on Windows see docs/WINDOWS.md")
+pytestmark = pytest.mark.skipif(IS_WIN or test_cage() == "none", reason="needs the real cage; see docs/WINDOWS.md")
 
 
 def files(box):

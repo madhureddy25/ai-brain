@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from .keys import Signer, Trust
 from .packs import pack_files, sign_packs
-from .util import Refused, atomic_write, canon, private_dir
+from .util import IS_WIN, Refused, atomic_write, canon, private_dir
 
 
 def install_packs(home: Path, source: Path, signers: list[Signer], regions: list[str] | None = None) -> dict:
@@ -28,6 +29,16 @@ def install_packs(home: Path, source: Path, signers: list[Signer], regions: list
     return sign_packs(folder, signers)
 
 
+def stop_button(home: Path) -> Path:
+    """A file to double-click. It names this very Python, so it works even where "python" is not on the path."""
+    if IS_WIN:
+        path, text = home / "STOP.bat", f'@echo off\r\n"{sys.executable}" -m aibrain --home "{home}" stop --why "STOP.bat"\r\npause\r\n'
+    else:
+        path, text = home / "stop.sh", f'#!/bin/sh\nexec "{sys.executable}" -m aibrain --home "{home}" stop --why "stop.sh"\n'
+    atomic_write(path, text.encode("utf-8"), 0o700)
+    return path
+
+
 def init(home: Path, packs: Path, key_b: Path | None = None, second_copy: Path | None = None,
          passphrase: str | None = None, regions: list[str] | None = None) -> dict:
     """Makes two owner keys, signs the rule packs with both, and prepares the log. Nothing is ever overwritten."""
@@ -45,6 +56,7 @@ def init(home: Path, packs: Path, key_b: Path | None = None, second_copy: Path |
     atomic_write(home / "second_copy.txt", str(second).encode("utf-8"))
     for name in ("logs", "run", "state", "memory", "trash"):
         private_dir(home / name)
+    stop_button(home)
     install_packs(home, packs, [a, b], regions)
     atomic_write(home / "key_places.json", canon({"a": str(a_path.resolve()), "b": str(b_path.resolve())}))
     Trust.create([a, b]).save(home)                 # last: a half-finished set-up never looks finished

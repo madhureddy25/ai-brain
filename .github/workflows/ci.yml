@@ -1,0 +1,25 @@
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check src bench tests
+      - run: python -m pytest
+      - run: python bench/run_all.py smoke
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true      # the Windows parts have not been run by the maker yet; see docs/WINDOWS.md
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest

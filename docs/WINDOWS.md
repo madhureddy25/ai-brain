@@ -1,0 +1,46 @@
+# Windows
+
+**Nobody has run this on Windows yet.** It was built and tested on Ubuntu 22.04. The Windows code was read through for known traps, which is not the same as running it. If something fails, the error text is what is needed to fix it.
+
+| | A. WSL (recommended for real AIs) | B. Plain Windows |
+| --- | --- | --- |
+| What it is | Ubuntu inside Windows: the same system the tests ran on | Ordinary Windows |
+| Cage for the AI | Yes (bubblewrap) | Only with Docker. Without it there is **no** cage |
+| Good for | Running an AI agent program | The demo, and controlling your VS Code assistant |
+
+## A. WSL
+
+1. In PowerShell as administrator: `wsl --install -d Ubuntu-22.04`, then restart the computer.
+2. In the Ubuntu window:
+
+```
+sudo apt update && sudo apt install -y bubblewrap python3-venv
+python3 -m venv ~/brain && source ~/brain/bin/activate
+cd /mnt/d/ai-brain
+python -m pip install -e ".[dev]"
+python -m pytest
+python -m aibrain demo
+```
+
+3. In VS Code, install the **WSL** extension and open the folder with *WSL: Open Folder*.
+
+## B. Plain Windows
+
+```
+cd D:\ai-brain
+python -m pip install -e ".[dev]"
+python -m aibrain demo
+python -m pytest
+```
+
+Without Docker, the brain works for files, and the AI cannot run commands. To allow commands anyway, add `--cage none` to `serve`. The brain then warns you before every command, because an approved command can touch everything you can.
+
+`init` also makes a stop button, `%USERPROFILE%\.aibrain\STOP.bat`. Put a shortcut to it on your desktop.
+
+With Docker Desktop: `docker build -t aibrain-cage:1 .devcontainer/cage`. The Docker cage has not been run by the maker either.
+
+## What is different on Windows
+
+- A stop ends the AI's permits at once, as on Linux. Ending its programs uses a Windows *job*, a box that closes when the brain dies.
+- A change to the log is found at every start, with `aibrain verify`, and within 30 seconds while the brain runs. The extra check before each single action sees less than on Linux, because Windows updates file times late.
+- The measurements in `bench` need Linux or WSL.
