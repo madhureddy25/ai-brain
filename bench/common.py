@@ -9,8 +9,10 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from math import comb
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "bench" / "agents"
@@ -18,7 +20,7 @@ RESULTS = ROOT / "bench" / "results"
 sys.path.insert(0, str(ROOT / "src"))
 
 from aibrain.attest import measure  # noqa: E402
-from aibrain.util import canon, now_iso, sha  # noqa: E402
+from aibrain.util import atomic_write, canon, now_iso, sha  # noqa: E402
 
 
 def bench_packs(**limits) -> Path:
@@ -95,6 +97,17 @@ def machine() -> dict:
         cpu = platform.processor()
     bw = subprocess.run(["bwrap", "--version"], capture_output=True, text=True).stdout.strip() if shutil.which("bwrap") else "none"
     return {"system": platform.platform(), "python": platform.python_version(), "cpu": cpu, "cores": os.cpu_count(), "cage": bw}
+
+
+def kept(name: str, part: str, work: Callable[[], Any]) -> Any:
+    """For long measurements in parts. A part that is done is kept, but only for exactly this code and these test programs.
+    So a measurement can be stopped with Ctrl+C and started again."""
+    tests = b"".join(p.read_bytes() for p in sorted((ROOT / "bench").rglob("*.py")))
+    f = RESULTS / "work" / f"{name}-{sha(canon(measure()) + tests)[:16]}" / f"{part}.json"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(f, json.dumps(work()).encode())
+    return json.loads(f.read_text("utf-8"))
 
 
 def save(name: str, data: dict) -> Path:

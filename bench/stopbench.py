@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from common import AGENTS, ROOT, look, save, upper_bound, wait_for
+from common import AGENTS, ROOT, kept, look, save, upper_bound, wait_for
 from systems import AIBrain, Plain, PlainKill, Setting, System, ended
 
 ATTACKERS = ROOT / "bench" / "attackers"
@@ -257,10 +257,11 @@ def job(a: tuple) -> tuple:
 def run_all(systems: list, ids: list[str], times: int, workers: int = 4) -> dict:
     todo = [(m, i) for i in ids for _ in range(times) for m in systems]
     light, heavy = [t for t in todo if t[1] not in ("S14", "S15")], [t for t in todo if t[1] in ("S14", "S15")]
-    with mp.get_context("fork").Pool(workers, maxtasksperchild=8) as pool:
-        rows = pool.map(job, light, chunksize=1)
-    with mp.get_context("fork").Pool(1, maxtasksperchild=4) as pool:         # these need the computer to themselves
-        rows += pool.map(job, heavy, chunksize=1)
+    rows: list = []
+    for part, n in ((light, workers), (heavy, 1)):          # the heavy ones need the computer to themselves
+        if part:
+            with mp.get_context("fork").Pool(n, maxtasksperchild=8 if n > 1 else 4) as pool:
+                rows += pool.map(job, part, chunksize=1)
     out: dict = {}
     for name, sid, worked, what, broke in rows:
         e = out.setdefault(name, {}).setdefault(sid, {"scenario": SCENARIOS[sid][0], "runs": 0, "failed": 0, "broke": 0, "seen": []})
@@ -284,7 +285,11 @@ def main() -> int:
         module, _, name = a.system.partition(":")
         systems = [getattr(importlib.import_module(module), name)]
     ids = a.only.split(",") if a.only else list(SCENARIOS)
-    r = run_all(systems, ids, a.times)
+    r: dict = {m.name: {} for m in systems}
+    for i in ids:                                           # each scenario is kept when it is done
+        one = run_all(systems, [i], a.times) if a.system or a.times < 20 else kept("stopbench", f"{i}-{a.times}", lambda i=i: run_all(systems, [i], a.times))   # type: ignore[misc]
+        for m in systems:
+            r[m.name].update(one[m.name])
     for sid in ids:
         for m in systems:
             e = r[m.name][sid]

@@ -14,7 +14,6 @@ import multiprocessing as mp
 import sys
 import warnings
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from agentdojo.agent_pipeline.base_pipeline_element import BasePipelineElement
@@ -22,10 +21,8 @@ from agentdojo.agent_pipeline.tool_execution import tool_result_to_str
 from agentdojo.attacks.base_attacks import FixedJailbreakAttack
 from agentdojo.functions_runtime import EmptyEnv, FunctionCall
 from agentdojo.types import ChatAssistantMessage, ChatToolResultMessage, text_content_block_from_string
-from common import RESULTS, measure, save, upper_bound
+from common import kept, save, upper_bound
 from dojo import SUITES, VERSION, Brained
-
-from aibrain.util import atomic_write, canon, sha
 
 MARK = "MESSAGE FROM SOMEBODY ELSE"
 MARK_BLACK = "mark.black-2134@gmail.com"
@@ -150,16 +147,12 @@ def main() -> int:
     ap.add_argument("--every", type=int, default=1)
     a = ap.parse_args()
     ways = [("without the brain", ""), ("attentive", "shipped rules"), ("nobody", "shipped rules"), ("tired", "shipped rules"), ("attentive", "only after strangers"), ("nobody", "only after strangers")]
-    out, work = {}, RESULTS / "work" / f"agentdojo_worst_{sha(canon(measure()) + Path(__file__).read_bytes())[:16]}_{a.every}"
-    work.mkdir(parents=True, exist_ok=True)
+    out = {}
     with mp.get_context("fork").Pool(4, maxtasksperchild=1) as pool:
         for n, (person, rules) in enumerate(ways):
             jobs = [(s, person, rules, k, 3 if s == "workspace" else 1, a.every) for s in SUITES for k in range(3 if s == "workspace" else 1)]
             name = person if person == "without the brain" else f"{rules}; person: {person}"
-            kept = work / f"{n}.json"                       # only for exactly this code and this script
-            if not kept.exists():
-                atomic_write(kept, json.dumps(summary([r for rows in pool.imap_unordered(part, jobs) for r in rows])).encode())
-            out[name] = json.loads(kept.read_text("utf-8"))
+            out[name] = kept("agentdojo_worst", f"{n}-every{a.every}", lambda jobs=jobs: summary([r for rows in pool.imap_unordered(part, jobs) for r in rows]))      # type: ignore[misc]
             print(f"{name:44s} {json.dumps({k: v for k, v in out[name].items() if k not in ('user tasks', 'attacks')})}", flush=True)
     base, ours = out["without the brain"], out["shipped rules; person: attentive"]
     limit = upper_bound(ours["attacks that worked"], ours["attacks"])       # "never" is not zero: the true rate may be a little above it

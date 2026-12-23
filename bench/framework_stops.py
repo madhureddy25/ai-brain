@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import save, spread
+from common import kept, save, spread
 from frameworks import APPS, App, Smolagents, guard_tools, make_tools
 
 from aibrain import client
@@ -133,7 +133,8 @@ def main() -> int:
         entry: dict = {"its own way to stop": app.how, "described at": app.source}
         for waits in (False, True) if app is not Smolagents else (False,):
             kind = "async tool" if waits else "ordinary tool"
-            entry[kind] = {"own stop": measure(app, waits, False, a.runs, a.workers), "with the brain": measure(app, waits, True, a.runs, a.workers)}
+            entry[kind] = {w: kept("framework_stops", f"{app.__name__}-{int(waits)}{int(b)}-{a.runs}", lambda b=b, app=app, waits=waits: measure(app, waits, b, a.runs, a.workers))   # type: ignore[misc]
+                           for w, b in (("own stop", False), ("with the brain", True))}
             o, b = entry[kind]["own stop"], entry[kind]["with the brain"]
             ok &= b["runs with a late effect after the stop returned"] == 0 and b["by force"] == 0 and b["runs"] >= a.runs
             print(f"{app.label():28s} {kind:14s} own stop: late effect after the run had ended in {o['runs with a late effect after the run had ended']}/{o['runs that ended within 2 s']}"
