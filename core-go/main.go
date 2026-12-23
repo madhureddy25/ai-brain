@@ -263,18 +263,19 @@ func (c *Core) stop(level, who, why string) object {
 	if level == Kill {
 		left = c.killAll()
 	}
-	forced := c.drain(wait[level])
+	forced, goingOn := c.drain(wait[level], level != Pause)
 	if level == Finish {
 		left = c.killAll()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return object{"ok": true, "mode": c.state.mode, "changed": changed, "open_at_stop": open, "forced": forced, "still_alive": left, "saved": saved,
+	return object{"ok": true, "mode": c.state.mode, "changed": changed, "open_at_stop": open, "forced": forced, "going_on": goingOn, "still_alive": left, "saved": saved,
 		"ms": float64(time.Since(t).Microseconds()) / 1000}
 }
 
-// drain waits until no action is open. Whoever still holds one after that is ended.
-func (c *Core) drain(limit time.Duration) int {
+// drain waits until no action is open. Whoever still holds one after that is ended; but a pause ends nobody, so there the
+// action goes on to its end. Returns how many were cut off, and how many go on.
+func (c *Core) drain(limit time.Duration, force bool) (int, int) {
 	end := time.Now().Add(limit)
 	c.mu.Lock()
 	for len(c.state.permits) > 0 && time.Now().Before(end) {
@@ -285,6 +286,10 @@ func (c *Core) drain(limit time.Duration) int {
 		case <-time.After(time.Until(end)):
 		}
 		c.mu.Lock()
+	}
+	if !force {
+		defer c.mu.Unlock()
+		return 0, len(c.state.permits)
 	}
 	stuck, links := map[string]bool{}, []*Brain{}
 	for _, w := range c.state.permits {
@@ -305,7 +310,7 @@ func (c *Core) drain(limit time.Duration) int {
 	for w := range stuck {
 		n += c.state.void(w)
 	}
-	return n
+	return n, len(c.state.permits)
 }
 
 func (c *Core) endBrain(b *Brain) {

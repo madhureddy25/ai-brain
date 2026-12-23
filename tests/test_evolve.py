@@ -108,6 +108,21 @@ def test_two_owners_must_sign_and_then_it_works_in_its_cage(box):
         t.close()
 
 
+def test_a_stop_also_ends_the_loop_in_which_an_ai_changes_its_code(box):
+    """Every candidate is known to the stop service. After a stop the loop ends, and it does not start while things are stopped."""
+    import subprocess
+    p = subprocess.Popen([sys.executable, "-m", "aibrain", "--home", str(box.home), "learn", "code", "--rounds", "500"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    from aibrain import client
+    end = time.monotonic() + 20
+    while time.monotonic() < end and not any(b["agents"] for b in client.once(box.home, "status")["brains"]):
+        time.sleep(0.002)
+    r = box.stop()
+    _, err = p.communicate(timeout=10)
+    assert r["still_alive"] == [] and p.returncode == 2 and "Stopped" in err, err
+    again = subprocess.run([sys.executable, "-m", "aibrain", "--home", str(box.home), "learn", "code", "--rounds", "1"], capture_output=True, text=True, timeout=30)
+    assert again.returncode == 2 and "Stopped" in again.stderr
+
+
 def test_the_whole_way_from_a_proposal_to_a_running_brain(box):
     import subprocess
 
@@ -121,9 +136,11 @@ def test_the_whole_way_from_a_proposal_to_a_running_brain(box):
     assert r.returncode == 0 and "+    return ['x']" in r.stdout and "Signed with two keys" in r.stdout, r
     b = box.brain()
     end = time.monotonic() + 15
-    while b.caution.thinker is None and time.monotonic() < end:
-        time.sleep(0.02)
     from aibrain.packs import ALLOW, ASK, BLOCK, Decision
+    assert b.caution.look("run", "git status", Decision(ALLOW, "", "")).tier == ASK                   # not at work yet: every command is doubtful
+    while not isinstance(b.caution.thinker, ev.Thinker) and time.monotonic() < end:
+        time.sleep(0.02)
+    assert isinstance(b.caution.thinker, ev.Thinker)
     assert b.caution.look("run", "git status", Decision(ALLOW, "", "")).tier == ASK                   # it adds a question
     assert b.caution.look("run", "git status", Decision(BLOCK, "", "")).tier == BLOCK
     assert b.caution.look("write_file", "a.txt", Decision(ALLOW, "", "")).tier == ALLOW               # and only for commands

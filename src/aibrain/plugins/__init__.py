@@ -9,9 +9,20 @@ Needs "aibrain init" and "aibrain start" once on this computer. docs/PLUGINS.md 
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 
 from ..guard import Guard
+
+_shared: list[Guard] = []                                   # one program needs only one connection and one panel
+
+
+def _here(**here) -> Guard:
+    if here:
+        return Guard.here(**here)
+    if not _shared or _shared[0].brain.pid != os.getpid():
+        _shared[:] = [Guard.here()]
+    return _shared[0]
 
 
 class Kinds:
@@ -22,7 +33,7 @@ class Kinds:
             if isinstance(given, str):
                 raise TypeError("look, change and strangers are lists of names")
         self.look, self.change, self.strangers = set(look), set(change), set(strangers)
-        self.guard = guard or Guard.here(**here)
+        self.guard = guard or _here(**here)
 
     def plug(self, name: str) -> str:
         """Tools with a name that the brain cannot use get a cleaned one."""
@@ -33,7 +44,10 @@ class Kinds:
         self.guard.plug(clean, "look" if name in self.look else "change" if name in self.change else "send", name in self.strangers)
         return clean
 
+    def unknown(self, names: Iterable[str]) -> str:
+        return ", ".join(sorted((self.look | self.change | self.strangers) - set(names)))
+
     def missing(self, names: Iterable[str]) -> None:
         """A typing mistake in a list must not go unnoticed: the programmer would believe that a rule is there."""
-        if unknown := (self.look | self.change | self.strangers) - set(names):
-            raise ValueError(f"There is no tool called {', '.join(sorted(unknown))}")
+        if wrong := self.unknown(names):
+            raise ValueError(f"There is no tool called {wrong}")

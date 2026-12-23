@@ -109,6 +109,31 @@ def test_an_agent_and_its_helpers_share_one_memory_limit(box, tmp_path, monkeypa
 
 
 @real
+def test_a_command_has_the_same_limit(box, monkeypatch):
+    monkeypatch.setattr(cage, "TOGETHER_MB", 300)
+    b = box.brain()
+
+    def person():
+        while not b.questions.waiting:
+            time.sleep(0.005)
+        b.questions.reply(next(iter(b.questions.waiting)), True, "tester")
+    threading.Thread(target=person, daemon=True).start()
+    code = "import os, time\nfor _ in range(3):\n if os.fork() == 0:\n  x = bytearray(130 << 20); time.sleep(30); os._exit(0)\ntime.sleep(30)"
+    r = b.act(box.agent(), "run", {"command": ["python", "-c", code]})
+    assert r["ok"] and "too much memory" in r["result"] and b._programs == {}
+
+
+def test_a_program_that_is_over_is_not_ended_again(monkeypatch):
+    """Its number may belong to somebody else by now."""
+    hit = []
+    monkeypatch.setattr(os, "killpg", lambda *a: hit.append(a), raising=False)
+    p = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+    p.wait()
+    cage.end(p, cage.Caged([], {}))
+    assert hit == []
+
+
+@real
 def test_memory_of_a_tree_of_programs():
     p = subprocess.Popen([sys.executable, "-c", "import os, time\nif os.fork() == 0: x = bytearray(80 << 20)\ntime.sleep(20)"])
     try:

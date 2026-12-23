@@ -14,6 +14,7 @@ import json
 import os
 import random
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -220,7 +221,24 @@ def _code(home: Path, a, signers, say) -> int:
         ev.accept(home, text, signers(home, a))
         say("Signed with two keys. It is used from the next start of the brain on.")
         return 0
-    judge = ev.Judge(ev.make_sets(random.randrange(10**6)))
+    import tempfile
+
+    from .brain import Brain
+    with tempfile.TemporaryDirectory(prefix="aibrain-learn-") as empty:
+        b = Brain(home, Path(empty), home / "packs", name="learn code")     # so that a stop ends the candidates too, and none starts after it
+        try:
+            return _rounds(home, a, say, ev, b, new)
+        except Refused as e:
+            time.sleep(0.3)                         # the news of a stop may be a moment behind
+            if b.mode != "run":
+                raise Refused(b._stopped_text()) from e
+            raise
+        finally:
+            b.close()
+
+
+def _rounds(home: Path, a, say, ev, b, new: Path) -> int:
+    judge = ev.Judge(ev.make_sets(random.randrange(10**6)), b.cage, start=b.start_process)
     archive = ev.Archive(home / "memory" / "code_archive", (home / "keys" / "log.key").read_bytes())
     try:
         propose = ev.model_writes(lambda q: local_model(a.model, q), judge._sets["practice"]) if a.model else ev.building_blocks(random.Random())

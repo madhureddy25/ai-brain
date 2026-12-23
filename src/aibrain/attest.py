@@ -25,8 +25,9 @@ def measure(folder: Path = CODE) -> dict[str, str]:
 
 def sign_code(home: Path, signers: list[Signer], folder: Path = CODE) -> str:
     body = {"files": measure(folder)}
-    atomic_write(home / "code.json", canon({"body": body, "sigs": [s.sign("code", body) for s in signers]}))
-    Trust.load(home).check("code", body, [s.sign("code", body) for s in signers])
+    sigs = [s.sign("code", body) for s in signers]
+    Trust.load(home).check("code", body, sigs)
+    atomic_write(home / "code.json", canon({"body": body, "sigs": sigs}))
     return f"Signed {len(body['files'])} code files."
 
 
@@ -55,9 +56,9 @@ def _statement_key(home: Path) -> Signer:
 def prove(home: Path, code: str, folder: Path = CODE) -> dict:
     """A signed statement for someone outside: which code, which rules and which log this brain has. No contents."""
     n, head, problem, _ = verify_all(home / "logs", Path((home / "second_copy.txt").read_text("utf-8").strip()), (home / "keys" / "log.key").read_bytes())
-    signed = read_json(home / "packs" / "SIGNED.json", {}) or {}
+    signed, service = read_json(home / "packs" / "SIGNED.json", {}) or {}, read_json(home / "core_program.json", {}) or {}
     body = {"your_code": code, "time": now_iso(), "code": sha(canon(measure(folder))), "rules": sha(canon(signed.get("body", {}))),
-            "log_lines": n, "log_head": head, "log_good": problem is None}
+            "stop_service": (service.get("body") or {}).get("sha256", "part of the code"), "log_lines": n, "log_head": head, "log_good": problem is None}
     if chosen := read_json(home / "chip.json"):
         with Chip(chosen["name"], make=False) as c:         # no quiet fall-back to the key file: the outsider expects the chip
             return {"body": body, "key": {"id": c.id, "name": "security chip", "public": base64.b64encode(c.public).decode(), "kind": "chip"},

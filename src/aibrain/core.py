@@ -29,7 +29,7 @@ from .util import IS_WIN, Refused, atomic_write, canon, home_dir, patient, priva
 DEAD_AFTER = 1.5            # seconds of silence before a brain counts as dead
 FULL_CHECK = 30.0           # seconds between two complete readings of the log
 LONG_LOG = 100_000          # lines; a restart puts a longer log away and goes on in a new file, so that every start stays quick
-WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions before forcing them
+WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions; after that it cuts them off, except for a pause
 MAX_LINE = 1_000_000
 
 
@@ -177,24 +177,27 @@ class Core:
         t0 = time.perf_counter()
         changed, in_flight, saved = self._flip(level, who, why)
         left = self._kill_all() if level == KILL else []
-        forced = self._drain(WAIT[level])
+        forced, going_on = self._drain(WAIT[level], level != PAUSE)
         if level == FINISH:
             left = self._kill_all()
-        return {"ok": True, "mode": self.state.mode, "changed": changed, "open_at_stop": in_flight, "forced": forced,
+        return {"ok": True, "mode": self.state.mode, "changed": changed, "open_at_stop": in_flight, "forced": forced, "going_on": going_on,
                 "still_alive": left, "saved": saved, "ms": round(1000 * (time.perf_counter() - t0), 3)}
 
-    def _drain(self, seconds: float) -> int:
-        """Wait until no action is open. Whoever still holds one after that is killed."""
+    def _drain(self, seconds: float, force: bool) -> tuple[int, int]:
+        """Wait until no action is open. Whoever still holds one after that is killed; but a pause ends nobody, so there the
+        action goes on to its end. Returns how many were cut off, and how many go on."""
         end = time.monotonic() + seconds
         with self.cv:
             while self.state.permits and (left := end - time.monotonic()) > 0:
                 self.cv.wait(left)
+            if not force:
+                return 0, len(self.state.permits)
             stuck = set(self.state.permits.values())
             links = [b for b in self.brains.values() if b.id in stuck]
         for b in links:
             self._end_brain(b)
         with self.cv:
-            return sum(self.state.void(w) for w in stuck)
+            return sum(self.state.void(w) for w in stuck), len(self.state.permits)
 
     def _end_brain(self, b: BrainLink) -> None:
         for t in list(b.targets.values()):

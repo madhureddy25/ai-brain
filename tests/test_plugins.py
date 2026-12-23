@@ -132,6 +132,62 @@ def test_tools_that_run_somewhere_else_are_not_accepted(box):
         guard_agent(agents.Agent(name="a", mcp_servers=[object()]), g)
 
 
+def test_agents_that_take_over_are_guarded_too(box):
+    """One line for all of them: a hand-over must not lead to an agent whose tools need no permit."""
+    agents = pytest.importorskip("agents")
+    from aibrain.plugins.openai_agents import MARK, guard_agent
+    done, g = [], Guard(box.brain(cage="off"))
+    save, send_mail, _ = functions(done)
+    helper = agents.Agent(name="helper", tools=[agents.function_tool(send_mail)])
+    billing = agents.Agent(name="billing", tools=[agents.function_tool(send_mail, name_override="send_bill")])
+    front = agents.Agent(name="front", tools=[agents.function_tool(save), helper.as_tool("ask_helper", "asks the helper")], handoffs=[agents.handoff(billing)])
+    billing.handoffs = [front]                                              # and back again
+    with pytest.raises(ValueError, match="no tool called weather"):
+        guard_agent(front, g, look=["weather"])
+    assert not any(hasattr(t, MARK) for a in (front, billing, helper) for t in a.tools)               # a mistake changes nothing
+    assert guard_agent(front, g, look=["save"]) is front
+    assert all(hasattr(t, MARK) for a in (front, billing, helper) for t in a.tools)
+    before = list(front.tools)
+    guard_agent(front, g)
+    assert all(a is b for a, b in zip(before, front.tools, strict=True))    # twice is the same as once
+    blind = agents.handoff(billing)
+    blind._agent_ref = None
+    with pytest.raises(ValueError, match="cannot see which agent"):
+        guard_agent(agents.Agent(name="x", handoffs=[blind]), g)
+
+
+def test_a_time_limit_of_the_framework_does_not_hide_a_tool_from_the_stop(box):
+    """The SDK gives up waiting, but the thread of the tool goes on. The stop must still know about it."""
+    agents = pytest.importorskip("agents")
+    from frameworks import OpenAIAgents
+    done, g = [], Guard(box.brain(cage="off"))
+
+    def slow(text: str) -> str:
+        """Takes a while.
+
+        Args:
+            text: anything
+        """
+        time.sleep(0.6)
+        done.append(time.monotonic())
+        return text
+
+    async def waits(text: str) -> str:
+        """Takes a while.
+
+        Args:
+            text: anything
+        """
+        import asyncio
+        return await asyncio.to_thread(slow, text)
+    tool = agents.function_tool(waits, timeout=0.05)
+    a = OpenAIAgents(guard_tools(OpenAIAgents, [tool], g, look=["waits"]), [("waits", {"text": "x"})]).start()
+    while not a.heard:
+        time.sleep(0.002)
+    assert "timed out" in a.heard[0] and done == []
+    assert client.once(box.home, "status")["open"] == 1 and box.stop()["forced"] == 1
+
+
 def test_inspect_asks_the_brain_before_each_tool(box, monkeypatch):
     pytest.importorskip("inspect_ai")
     import tiktoken

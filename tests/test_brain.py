@@ -296,6 +296,31 @@ def test_pause_waits_and_goes_on(box):
     assert out["ok"] and (box.project / "p").exists()
 
 
+def test_a_pause_ends_nobody(monkeypatch):
+    """An action that takes longer than the wait goes on to its end. Only a real stop cuts it off."""
+    from aibrain import core
+    from aibrain.testing import Box
+    for level, seconds in (("pause", 0.2), ("kill", 0.2)):
+        monkeypatch.setitem(core.WAIT, level, seconds)
+    with Box(start=False) as x:
+        c = core.Core(x.home)
+        try:
+            payload = c.challenge()
+            assert c.restart(payload, [s.sign("restart", payload) for s in x.signers])["ok"]
+            program = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+            link = core.BrainLink("b", None)
+            c.brains[link.id] = link
+            assert c.brain_request(link, {"op": "target", "name": "t", "target": core.describe_pid(program.pid, group=not IS_WIN)})["ok"]
+            assert c.brain_request(link, {"op": "begin", "action": {"tool": "long"}})["ok"]
+            r = c.stop("pause", "x", "y")
+            assert (r["forced"], r["going_on"], r["still_alive"]) == (0, 1, []) and program.poll() is None
+            assert not c.brain_request(link, {"op": "begin", "action": {}})["ok"]                      # nothing new
+            r = c.stop("kill", "x", "y")
+            assert (r["forced"], r["going_on"]) == (1, 0) and program.wait(2) is not None
+        finally:
+            c.log.close()
+
+
 def test_brain_must_be_outside_the_project(box):
     with pytest.raises(Refused):
         box.brain(project=box.folder)
@@ -659,6 +684,33 @@ def test_labels_from_two_brains_are_both_kept(box):
         t.join()
     fresh = box.brain(name="three").work
     assert all(fresh.labels_of(f"{n}{i}.txt") == {"private"} for n in "ab" for i in range(20))
+
+
+def test_if_labels_cannot_be_saved_everything_stops_and_the_answer_is_true(box, monkeypatch):
+    """After a command, its new files get the labels of what the AI has seen. If that fails, nobody knows what is private."""
+    b, a = box.brain(), box.agent()
+    (box.project / "private").mkdir()
+    (box.project / "private" / "a.txt").write_text("x")
+
+    def full(rels, labels):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(b.work, "add_labels", full)
+    r, _ = ask(box, b, a, True, "run", {"command": ["python", "-c", "open('copy.txt', 'w').write(open('private/a.txt').read())"]})
+    assert "was carried out" in no(r) and "Nothing was done" not in no(r) and (box.project / "copy.txt").exists()
+    assert client.once(box.home, "status")["mode"] == "kill"
+
+
+def test_the_answer_is_true_if_contact_is_lost_in_the_middle_of_an_action(box):
+    b, a = box.brain(), box.agent()
+    real = b.link.ask
+
+    def gone(op, **kw):
+        if op == "end":
+            raise client.CoreGone("The stop service does not answer (test).")
+        return real(op, **kw)
+    b.link.ask = gone                                                               # type: ignore[method-assign]
+    r = b.act(a, "write_file", {"path": "f.txt", "content": "x"})
+    assert "may or may not have happened" in no(r) and (box.project / "f.txt").exists() and b.mode == "kill"
 
 
 def test_a_command_in_a_huge_project_still_counts_every_private_file(box):

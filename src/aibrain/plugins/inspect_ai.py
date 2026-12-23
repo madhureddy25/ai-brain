@@ -12,11 +12,9 @@ after a stop it ends the run, but it cannot wait for a tool that Inspect has alr
 """
 from __future__ import annotations
 
-import asyncio
-
 from inspect_ai.approval import Approval, Approver, approver
 
-from ..guard import Guard
+from ..guard import Guard, _aside
 from ..util import Refused, Stopped
 from . import Kinds
 
@@ -36,11 +34,11 @@ def aibrain(look: str = "", change: str = "", strangers: str = "") -> Approver:
             kinds.append(Kinds(guard_for_tests, look=_names(look), change=_names(change), strangers=_names(strangers)))
         g = kinds[0].guard
         try:
-            p = await asyncio.to_thread(g._begin, kinds[0].plug(call.function), dict(call.arguments))
+            p = await g.permit(kinds[0].plug(call.function), dict(call.arguments))
         except Stopped as e:
             return Approval(decision="terminate", explanation=str(e))
         except Refused as e:
             return Approval(decision="reject", explanation=f"Refused by the AI Brain: {e}")
-        await asyncio.to_thread(g._end, p, "handed over to Inspect")
+        await _aside(lambda _: g._end(p, "handed over to Inspect"))
         return Approval(decision="approve", explanation="Allowed by the AI Brain.")
     return approve

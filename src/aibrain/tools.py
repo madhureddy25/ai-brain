@@ -356,7 +356,8 @@ def _run(h: ToolHost, a: Action, agent) -> str:
         timer.cancel()
         proc.stdout.close()
         forget()
-    note = f"[stopped after {seconds} s]" if late.is_set() else "[stopped: it printed too much]" if len(out) > MOST_OUTPUT else f"[ended with code {proc.returncode}]"
+    note = f"[stopped after {seconds} s]" if late.is_set() else "[stopped: it printed too much]" if len(out) > MOST_OUTPUT else \
+        f"[stopped: it {c.extra['why']}]" if "why" in c.extra else f"[ended with code {proc.returncode}]"
     text = out.decode("utf-8", "replace")
     cut = max(0, len(text) - (MOST_TEXT - 200))
     return (f"[the first {cut} characters are left out]\n" if cut else "") + text[cut:] + "\n" + note

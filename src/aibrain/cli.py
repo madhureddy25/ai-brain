@@ -77,7 +77,8 @@ def cmd_stop(home: Path, a) -> int:
         say(f"WARNING: this stop is NOT confirmed. Still alive: {left}. End Python in the Task Manager, or switch the computer off.")
     else:
         words = {"kill": "Stopped", "finish": "Finished the open actions, then stopped", "pause": "Paused"}[r["mode"]]
-        now = "The AIs are waiting and cannot act" if r["mode"] == "pause" else f"No AI can act, but this is still alive, so end it by hand: {left}" if left else "Nothing is running"
+        going = r.get("going_on", 0)
+        now = ("The AIs are waiting and cannot act" + (f", but {going} action{'s' if going > 1 else ''} that had begun before still go{'es' if going == 1 else ''} on to the end" if going else "")) if r["mode"] == "pause" else f"No AI can act, but this is still alive, so end it by hand: {left}" if left else "Nothing is running"
         say(f"{words} in {ms:.0f} ms. {now}. To restart, two keys are needed: aibrain start")
     if not r["saved"]:
         say("WARNING: the stop could not be written to disk. Do not restart the stop service before the disk is fixed.")
@@ -277,7 +278,8 @@ def cmd_core(home: Path, a) -> int:
         say(f"The stop service is {' '.join(client.service_program(home))}")
         return 0
     say(f"From its next start on, the stop service is {choose_service(home, a.program, _signers(home, a))}.")
-    say("To change over now: aibrain stop, end what still runs of it, then aibrain start")
+    say("The one that ran until now was stopped, so it has been ended. Next: aibrain start" if client.end_stopped_service(home) else
+        "The one that is running now stays until then. To change over: aibrain stop, then this command again, then aibrain start")
     return 0
 
 

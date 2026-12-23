@@ -1,7 +1,6 @@
 """LangGraph and LangChain.    tools = guard_tools(tools, look=["search"])    then use them as before."""
 from __future__ import annotations
 
-import asyncio
 import functools
 from typing import Any
 
@@ -36,7 +35,7 @@ def _guarded(t: BaseTool, k: Kinds) -> BaseTool:
     async def _arun(_self, *a: Any, **kw: Any) -> Any:
         if waits:
             return await g.acall(name, shown(a, kw), lambda: t._arun(*a, **kw), "text")
-        return await asyncio.to_thread(g.call, name, shown(a, kw), lambda: t._run(*a, **kw), "text")
+        return await g.call_aside(name, shown(a, kw), lambda: t._run(*a, **kw), "text")
     new = t.model_copy()
     new.__class__ = type(f"Guarded{cls.__name__}", (cls,), {"_run": _run, "_arun": _arun, "__module__": __name__})
     return new

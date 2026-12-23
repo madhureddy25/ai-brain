@@ -178,8 +178,15 @@ def test_changed_code_is_refused(box, tmp_path):
         attest.check_code(box.home, folder)
 
 
-def test_an_outsider_can_check_a_statement(box):
+def test_an_outsider_can_check_a_statement(box, tmp_path):
+    from aibrain.setup import choose_service
+    from aibrain.util import sha
     p = attest.prove(box.home, "code-1")
+    (tmp_path / "service").write_bytes(b"another program")
+    choose_service(box.home, str(tmp_path / "service"), box.signers)
+    assert attest.prove(box.home, "x")["body"]["stop_service"] == sha(b"another program")          # it says so if another program does the stopping
+    choose_service(box.home, "python", box.signers)
+    assert attest.prove(box.home, "x")["body"]["stop_service"] == "part of the code"
     known = p["key"]["id"]
     assert attest.check_proof(p, "code-1", known)["log_good"] is True
     for bad in ({**p, "body": {**p["body"], "rules": "0"}}, {**p, "key": {**p["key"], "id": "x", "public": "AAAA"}}):
@@ -298,6 +305,16 @@ def test_only_two_owners_choose_the_program_of_the_stop_service(box, tmp_path):
         client.ensure_core(box.home)
     choose_service(box.home, "python", box.signers)
     assert client.service_program(box.home)[1:] == ["-m", "aibrain.core"] and client.ensure_core(box.home)["ok"]
+
+
+def test_changing_the_program_of_the_stop_service_from_the_command_line(box):
+    old = box.core_pid()
+    r = run(box.home, "core", "python")
+    assert r.returncode == 0 and "stays until then" in r.stdout and box.core_pid() == old and client.once(box.home, "status")["mode"] == "run"
+    box.stop()
+    r = run(box.home, "core", "python")
+    assert r.returncode == 0 and "has been ended" in r.stdout
+    assert run(box.home, "start").returncode == 0 and box.core_pid() != old and client.once(box.home, "status")["mode"] == "run"
 
 
 def test_an_unclear_purpose_has_to_be_confirmed_on_the_command_line(box, tmp_path):

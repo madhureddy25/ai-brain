@@ -112,6 +112,22 @@ def _service(home: Path) -> dict | None:
     return t if isinstance(t, dict) and {"kind", "pid", "born"} <= set(t) and alive(t) else None
 
 
+def end_stopped_service(home: Path) -> bool:
+    """Ends the stop service itself, but only if everything is stopped already. True if none is running after that."""
+    try:
+        if once(home, "status")["mode"] == "run":
+            return False
+    except CoreGone:
+        pass
+    if service := _service(home):
+        kill(service)
+        end = time.monotonic() + 3
+        while alive(service) and time.monotonic() < end:
+            time.sleep(0.01)
+        return not alive(service)
+    return True
+
+
 def service_program(home: Path) -> list[str]:
     """How to start the stop service: the Python version, or another program that two owners have signed with its fingerprint."""
     chosen = read_json(home / "core_program.json")

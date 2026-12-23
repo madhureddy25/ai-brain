@@ -30,7 +30,7 @@ from pathlib import Path
 from . import cage as cages
 from .chainlog import ChainLog
 from .keys import Signer, Trust
-from .util import IS_WIN, Refused, atomic_write, canon, private_dir, read_json, sha
+from .util import IS_WIN, Refused, Stopped, atomic_write, canon, private_dir, read_json, sha
 
 HERE = Path(__file__).with_name("evolving")
 FILE = "thinker.py"
@@ -111,11 +111,17 @@ def score(answers: list[bool], got: list[float], ask_from: float) -> dict:
     return {"score": round(caught - 3 * alarms, 5), "caught": round(caught, 4), "false_alarms": round(alarms, 4)}
 
 
+def _start_alone(c: cages.Caged, _name: str, **pipes) -> tuple[subprocess.Popen, Callable[[], None]]:
+    return subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, **pipes) if IS_WIN else cages.start(c, **pipes), lambda: None
+
+
 class Judge:
     """Holds the answers and the clock. The candidate only ever gets questions, all mixed together."""
 
-    def __init__(self, sets: dict[str, list], cage: str = "auto", seconds: float = 10.0) -> None:
-        self.cage, self.seconds, self._sets = cages.pick(cage), seconds, sets
+    def __init__(self, sets: dict[str, list], cage: str = "auto", seconds: float = 10.0, start: Callable | None = None) -> None:
+        """`start` starts a caged program and returns it with a function to call when it is over. With the one of a running
+        brain, every candidate is known to the stop service, so a stop ends it too."""
+        self.cage, self.seconds, self._sets, self._start = cages.pick(cage), seconds, sets, start or _start_alone
         self._folder = Path(tempfile.mkdtemp(prefix="evolve-"))
         shutil.copy(HERE / "runner.py", self._folder)
         (self._folder / "practice.json").write_text(json.dumps(sets["practice"]), "utf-8")
@@ -129,16 +135,15 @@ class Judge:
             (here / "questions.json").write_text(json.dumps(questions), "utf-8")
             c = cages.wrap(self.cage, ["{python}", "-I", "-B", "/agent/runner.py", f"/agent/{FILE}", "/agent/practice.json", "/agent/questions.json"],
                            files=here, name=f"evolve-{time.perf_counter_ns()}")
-            pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
-            p = subprocess.Popen(c.argv, env=c.env, cwd=c.cwd, **pipes) if IS_WIN else cages.start(c, **pipes)      # type: ignore[call-overload]
+            p, forget = self._start(c, "a proposed version of thinker.py", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
                 out, err = p.communicate(timeout=self.seconds)
             except subprocess.TimeoutExpired:
-                if c.docker_name:
-                    subprocess.run(["docker", "kill", c.docker_name], capture_output=True)
-                p.kill()
+                cages.end(p, c)
                 p.communicate()
                 raise Refused("took too long") from None
+            finally:
+                forget()
         if p.returncode == 97:
             raise Cheat("reached for a file, a program or the network while it ran")
         if p.returncode != 0:
@@ -226,6 +231,8 @@ def evolve(judge: Judge, propose: Callable[[str, list], dict], rounds: int, arch
                     best, top, row["status"] = text, got, "keep"
         except Cheat as e:
             row.update(status="flagged", why=str(e))
+        except Stopped:                                     # by a person: that ends the whole loop, not one round
+            raise
         except Refused as e:
             row["why"] = str(e)
         except Exception as e:                              # the proposer itself failed, for example a model that wrote nonsense
@@ -334,7 +341,7 @@ class Thinker:
         c = cages.wrap(cage, ["{python}", "-I", "-B", "/agent/runner.py", f"/agent/{FILE}", "/agent/practice.json", "--serve"], files=self._folder,
                        name=f"thinker-{time.perf_counter_ns()}")
         pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL}
-        self._p = start(c, pipes)
+        self._p, self._c = start(c, pipes), c
         self._lock = threading.Lock()
         first = self._line(seconds)
         if not isinstance(first, dict):
@@ -343,7 +350,7 @@ class Thinker:
         self.ask_from = float(first["ready"])
 
     def _line(self, seconds: float):
-        timer = threading.Timer(seconds, self._p.kill)
+        timer = threading.Timer(seconds, cages.end, (self._p, self._c))
         timer.start()
         try:
             return json.loads(self._p.stdout.readline(200))
@@ -363,6 +370,6 @@ class Thinker:
         return not isinstance(got, float) or got >= self.ask_from
 
     def close(self) -> None:
-        self._p.kill()
+        cages.end(self._p, self._c)
         self._p.wait()
         shutil.rmtree(self._folder, ignore_errors=True)

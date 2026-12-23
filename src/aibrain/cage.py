@@ -67,8 +67,10 @@ def _docker_works() -> bool:
 def _gvisor_works() -> bool:
     if not _docker_works():
         return False
-    out = subprocess.run(["docker", "info", "--format", "{{json .Runtimes}}"], capture_output=True, text=True, timeout=20)
-    return '"runsc"' in out.stdout
+    try:
+        return '"runsc"' in subprocess.run(["docker", "info", "--format", "{{json .Runtimes}}"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def pick(kind: str = "auto") -> str:
@@ -147,6 +149,21 @@ def start(c: Caged, **pipes) -> subprocess.Popen:
         return subprocess.Popen(argv, env=c.env, cwd=c.cwd, start_new_session=True, close_fds=True, pass_fds=(fd,), **pipes)
     finally:
         os.close(fd)
+
+
+def end(proc: subprocess.Popen, c: Caged) -> None:
+    """Ends a caged program and everything it has started."""
+    if c.docker_name:                               # ending "docker run" would leave the container at work
+        subprocess.run(["docker", "kill", c.docker_name], capture_output=True)
+    if IS_WIN and "job" in c.extra:
+        c.extra["job"].end()
+    elif not IS_WIN and proc.returncode is None:    # once it has been collected, its number may belong to another program
+        try:
+            os.killpg(proc.pid, 9)                  # type: ignore[attr-defined,unused-ignore]
+        except OSError:
+            pass
+    if proc.poll() is None:
+        proc.kill()
 
 
 def memory_of(pids: list[int]) -> dict[int, float]:
