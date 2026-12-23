@@ -1,6 +1,6 @@
 {
  "what": "core_compare",
- "when": "2026-12-23T20:09:00.035+00:00",
+ "when": "2026-12-23T22:20:13.684+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,9 +8,9 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "e18934c1ce8812ca",
+ "code": "46d44aebcf3b3ca5",
  "passed": true,
- "go program": "355e323e2e71f39c",
+ "go program": "35a853cd9bcde1fb",
  "size of the go program, MB": 3.8,
  "E3 one log for both": {
   "passed": true,
@@ -22,18 +22,18 @@
  },
  "E4 speed": {
   "python": {
-   "permit, median ms": 0.404,
-   "permit, p99 ms": 0.939,
-   "stop with nothing running, median ms": 5.91,
+   "permit, median ms": 0.405,
+   "permit, p99 ms": 1.009,
+   "stop with nothing running, median ms": 6.15,
    "memory after 5,000 actions, MB": 26.9,
-   "start with a log of 10,000 lines, median ms": 487
+   "start with a log of 10,000 lines, median ms": 495
   },
   "go": {
-   "permit, median ms": 0.344,
-   "permit, p99 ms": 0.76,
-   "stop with nothing running, median ms": 5.66,
-   "memory after 5,000 actions, MB": 9.7,
-   "start with a log of 10,000 lines, median ms": 265
+   "permit, median ms": 0.348,
+   "permit, p99 ms": 0.754,
+   "stop with nothing running, median ms": 5.43,
+   "memory after 5,000 actions, MB": 9.9,
+   "start with a log of 10,000 lines, median ms": 275
   }
  }
 }

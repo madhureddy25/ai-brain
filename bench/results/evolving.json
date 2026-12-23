@@ -1,6 +1,6 @@
 {
  "what": "evolving",
- "when": "2026-12-23T19:57:59.826+00:00",
+ "when": "2026-12-23T22:38:44.816+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "4146114bcd8fae24",
+ "code": "46d44aebcf3b3ca5",
  "passed": true,
  "proposer": "building blocks, no AI",
  "gates": {
@@ -151,7 +151,7 @@
       "ask from 0.15",
       "with: length"
      ],
-     "seconds": 4.5
+     "seconds": 4.4
     },
     {
      "passed": true,
@@ -185,7 +185,7 @@
       "without: last word",
       "with: capital letters"
      ],
-     "seconds": 6.5
+     "seconds": 6.4
     },
     {
      "passed": true,
@@ -251,7 +251,7 @@
       "with: pairs of words",
       "with: word and option"
      ],
-     "seconds": 8.1
+     "seconds": 8.0
     },
     {
      "passed": true,
@@ -284,7 +284,7 @@
       "without: parts of words, 4 letters",
       "with: length"
      ],
-     "seconds": 7.8
+     "seconds": 7.9
     }
    ]
   },

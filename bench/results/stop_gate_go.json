@@ -1,0 +1,31 @@
+{
+ "what": "stop_gate_go",
+ "when": "2026-12-23T22:19:10.164+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "46d44aebcf3b3ca5",
+ "passed": true,
+ "runs": 1000,
+ "failed": 0,
+ "replaced (no action before the kill)": 0,
+ "true failure rate below, with 95 % confidence": 0.002991,
+ "late effects": 0,
+ "agents alive after 250 ms": 0,
+ "actions started after the stop": 0,
+ "files the log does not know": 0,
+ "files written before the stops": 36379,
+ "runs with an action open at the stop": 357,
+ "time until the stop reports back, ms": {
+  "n": 1000,
+  "median": 13.89,
+  "p95": 18.74,
+  "p99": 22.33,
+  "max": 26.44
+ },
+ "stop service": "aibrain-core-linux-amd64, 35a853cd9bcde1fb"
+}

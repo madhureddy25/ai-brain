@@ -1,0 +1,290 @@
+{
+ "what": "framework_stops",
+ "when": "2026-12-23T22:44:36.221+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "46d44aebcf3b3ca5",
+ "passed": true,
+ "runs each": 100,
+ "tool": "waits 30 ms, then writes one file",
+ "frameworks": {
+  "langgraph 1.2.25": {
+   "its own way to stop": "cancel the asyncio task that runs the graph (the library has no stop of its own)",
+   "described at": "https://forum.langchain.com/t/cancel-graph-run/2600",
+   "ordinary tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 94,
+     "late effects after the stop returned": 94,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 94,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 1.77,
+      "p95": 2.57,
+      "p99": 3.39,
+      "max": 3.39
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 25.38,
+      "p95": 38.42,
+      "p99": 43.93,
+      "max": 43.93
+     }
+    }
+   },
+   "async tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 0,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 1.81,
+      "p95": 2.43,
+      "p99": 3.08,
+      "max": 3.08
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 26.85,
+      "p95": 38.69,
+      "p99": 42.0,
+      "max": 42.0
+     }
+    }
+   }
+  },
+  "openai-agents 0.29.0": {
+   "its own way to stop": "result.cancel() of a streamed run",
+   "described at": "https://openai.github.io/openai-agents-python/streaming/",
+   "ordinary tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 88,
+     "late effects after the stop returned": 88,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 87,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 2.65,
+      "p95": 3.35,
+      "p99": 6.03,
+      "max": 6.03
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 27.11,
+      "p95": 41.47,
+      "p99": 44.1,
+      "max": 44.1
+     }
+    }
+   },
+   "async tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 1,
+     "late effects after the stop returned": 1,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 0,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 2.54,
+      "p95": 3.62,
+      "p99": 5.35,
+      "max": 5.35
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 25.64,
+      "p95": 40.46,
+      "p99": 45.01,
+      "max": 45.01
+     }
+    }
+   }
+  },
+  "pydantic-ai-slim 2.54.0": {
+   "its own way to stop": "cancel() of the CancellationToken given to run()",
+   "described at": "https://pydantic.dev/docs/ai/core-concepts/agent/",
+   "ordinary tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 91,
+     "late effects after the stop returned": 91,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 91,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 2.61,
+      "p95": 3.55,
+      "p99": 4.91,
+      "max": 4.91
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 26.47,
+      "p95": 42.58,
+      "p99": 45.16,
+      "max": 45.16
+     }
+    }
+   },
+   "async tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 0,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 2.91,
+      "p95": 3.93,
+      "p99": 5.76,
+      "max": 5.76
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 25.23,
+      "p95": 41.27,
+      "p99": 45.57,
+      "max": 45.57
+     }
+    }
+   }
+  },
+  "autogen-agentchat 0.7.5": {
+   "its own way to stop": "cancel() of the CancellationToken given to run()",
+   "described at": "https://microsoft.github.io/autogen/stable//user-guide/agentchat-user-guide/tutorial/teams.html",
+   "ordinary tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 99,
+     "late effects after the stop returned": 99,
+     "runs that ended within 2 s": 0,
+     "runs with a late effect after the run had ended": 0,
+     "ms until the run ended": {
+      "n": 0
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 26.43,
+      "p95": 39.02,
+      "p99": 42.62,
+      "max": 42.62
+     }
+    }
+   },
+   "async tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "runs that ended within 2 s": 0,
+     "runs with a late effect after the run had ended": 0,
+     "ms until the run ended": {
+      "n": 0
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 27.31,
+      "p95": 39.0,
+      "p99": 44.42,
+      "max": 44.42
+     }
+    }
+   }
+  },
+  "smolagents 1.26.1": {
+   "its own way to stop": "agent.interrupt()",
+   "described at": "docstring of MultiStepAgent.interrupt: \"Interrupts the agent execution.\"",
+   "ordinary tool": {
+    "own stop": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 99,
+     "late effects after the stop returned": 99,
+     "runs that ended within 2 s": 100,
+     "runs with a late effect after the run had ended": 0,
+     "ms until the run ended": {
+      "n": 100,
+      "median": 17.56,
+      "p95": 29.39,
+      "p99": 30.83,
+      "max": 30.83
+     }
+    },
+    "with the brain": {
+     "runs": 100,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
+     "by force": 0,
+     "ms until the stop returned": {
+      "n": 100,
+      "median": 23.24,
+      "p95": 36.64,
+      "p99": 48.68,
+      "max": 48.68
+     }
+    }
+   }
+  }
+ }
+}

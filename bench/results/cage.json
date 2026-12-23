@@ -1,6 +1,6 @@
 {
  "what": "cage",
- "when": "2026-12-23T20:49:23.846+00:00",
+ "when": "2026-12-23T22:20:16.877+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "3d4b06c5510381cf",
+ "code": "46d44aebcf3b3ca5",
  "passed": true,
  "times": 10,
  "things tried": 16,
