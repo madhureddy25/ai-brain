@@ -285,7 +285,7 @@ def _run(h: ToolHost, a: Action, agent) -> str:
         for p, rel in h.work.files(h.work.root):
             if p.stat().st_mtime >= began - 1:
                 h.work.add_labels(rel, agent.seen)
-    return out.decode("utf-8", "replace")[-MOST_TEXT:] + "\n" + note
+    return out.decode("utf-8", "replace")[-(MOST_TEXT - 200):] + "\n" + note
 
 
 def _get(h: ToolHost, a: Action, agent) -> str:
