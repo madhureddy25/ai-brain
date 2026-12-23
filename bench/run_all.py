@@ -10,7 +10,7 @@ import sys
 from common import ROOT
 
 full = sys.argv[1:] == ["full"]
-jobs = [["shield.py"], ["learning.py"], ["speed.py"], ["freeze.py"], ["stop_gate.py", "--runs", "1000", "--again"], ["safety_case.py"]] if full else \
+jobs = [["shield.py"], ["learning.py"], ["speed.py"], ["freeze.py"], ["stop_gate.py", "--runs", "1000", "--again"], ["safety_case.py"], ["results_page.py"]] if full else \
     [["shield.py"], ["stop_gate.py", "--runs", "25", "--fresh"]]
 bad = []
 for job in jobs:
