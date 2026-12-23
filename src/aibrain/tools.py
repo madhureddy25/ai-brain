@@ -147,7 +147,7 @@ class ToolHost:
         if kind not in PLUGGED:
             raise ValueError(f"kind must be one of {', '.join(PLUGGED)}")
         if name in TOOLS or not re.fullmatch(r"[A-Za-z_][\w.-]{0,63}", name):
-            raise ValueError(f"{name!r} cannot be the name of a tool")
+            raise ValueError(f"{name!r} cannot be the name of a tool: " + ("the brain has a tool of its own with this name" if name in TOOLS else "use letters, digits and _ . - and at most 64 of them"))
         self.tools[name] = Tool({}, "", lambda h, a: _plugged_facts(name, kind, a), _not_connected,
                                 lambda h, a: (describe(a.args) if describe else _describe(name, a.args), PLUGGED[kind]),
                                 outside=kind == "send", strangers=strangers, plugged=kind)

@@ -245,3 +245,60 @@ def test_inspect_asks_the_brain_before_each_tool(box, monkeypatch):
         assert ("search_web", "after") not in done
     finally:
         plug.guard_for_tests = None
+
+
+def test_the_examples_in_the_guide_work(box, monkeypatch):
+    """Every block of Python in docs/PLUGINS.md is run, with stand-ins only for the model."""
+    import re
+
+    from aibrain import plugins
+    g = Guard(box.brain(cage="off"))
+    monkeypatch.setattr(plugins, "_here", lambda **_: g)
+    monkeypatch.setattr(Guard, "here", classmethod(lambda cls, **_: g))
+    text = (Path(__file__).parents[1] / "docs" / "PLUGINS.md").read_text("utf-8")
+    blocks = re.findall(r"```python\n(.*?)```", text, re.S)
+    assert len(blocks) == 6
+
+    def search(text: str) -> str:
+        """Searches.
+
+        Args:
+            text: what
+        """
+        return text
+
+    def send_mail(to: str, text: str) -> str:
+        """Sends.
+
+        Args:
+            to: whom
+            text: what
+        """
+        return to
+    ran = 0
+    for b in blocks:
+        name = re.search(r"aibrain\.(plugins\.)?(\w+)", b)[2]                       # type: ignore[index]
+        package = {"langgraph": "langgraph", "openai_agents": "agents", "pydantic_ai": "pydantic_ai", "autogen": "autogen_agentchat", "smolagents": "smolagents", "guard": "json"}[name]
+        if find_spec(package) is None:
+            continue
+        space: dict = {"search": search, "send_mail": send_mail, "tools": [search, send_mail]}
+        if name == "openai_agents":
+            import agents
+            space["agent"] = agents.Agent(name="a", tools=[agents.function_tool(search), agents.function_tool(send_mail)])
+        elif name == "pydantic_ai":
+            from pydantic_ai import Agent
+            from pydantic_ai.models.test import TestModel
+            space.update(Agent=Agent, model=TestModel())
+        elif name == "autogen":
+            from autogen_agentchat.agents import AssistantAgent
+            from autogen_ext.models.replay import ReplayChatCompletionClient
+            info = {"vision": False, "function_calling": True, "json_output": False, "family": "unknown", "structured_output": False}
+            space.update(AssistantAgent=AssistantAgent, client=ReplayChatCompletionClient(["done"], model_info=info))                # type: ignore[arg-type]
+        elif name == "smolagents":
+            from smolagents import ToolCallingAgent
+            from smolagents.models import Model
+            space.update(ToolCallingAgent=ToolCallingAgent, model=Model())
+        exec(b.replace("): ...", "):\n    return 1"), space)
+        ran += 1
+    known = g.brain.host.tools
+    assert ran and known["my_search"].plugged == "look" and known["send_mail"].plugged == "send"       # the brain has a "search" of its own

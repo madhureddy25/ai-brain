@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable
 
-from ..guard import Guard
+from ..guard import Guard, usable
 
 _shared: list[Guard] = []                                   # one program needs only one connection and one panel
 
@@ -36,11 +36,7 @@ class Kinds:
         self.guard = guard or _here(**here)
 
     def plug(self, name: str) -> str:
-        """Tools with a name that the brain cannot use get a cleaned one."""
-        clean = "".join(c if c.isascii() and (c.isalnum() or c in "_.-") else "_" for c in name)[:64]
-        clean = clean if clean[:1].isalpha() or clean[:1] == "_" else f"t_{clean}"[:64]
-        if clean in ("read_file", "list_dir", "search", "write_file", "edit_file", "delete_file", "run", "get", "ask_model", "remember", "recall", "report_broken"):
-            clean = f"my_{clean}"                           # the brain has a tool of its own with this name
+        clean = usable(name)
         self.guard.plug(clean, "look" if name in self.look else "change" if name in self.change else "send", name in self.strangers)
         return clean
 

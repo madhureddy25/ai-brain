@@ -38,6 +38,7 @@ from . import client
 from .brain import Agent, Brain, Permit
 from .core import describe_pid
 from .stopstate import KILL, RUN
+from .tools import TOOLS
 from .util import Refused, Stopped, canon, home_dir, sha
 from .vault import Vault
 
@@ -64,6 +65,14 @@ def as_plain(v: Any, depth: int = 0) -> Any:
         if dataclasses.is_dataclass(v) and not isinstance(v, type):
             return as_plain({f.name: getattr(v, f.name) for f in dataclasses.fields(v)}, depth + 1)
     return f"<{type(v).__name__}>"
+
+
+def usable(name: str) -> str:
+    """The name under which the brain knows a tool. Odd letters are replaced, and "search" becomes "my_search", because the brain
+    has a tool of its own with that name."""
+    clean = "".join(c if c.isascii() and (c.isalnum() or c in "_.-") else "_" for c in name)[:64]
+    clean = clean if clean[:1].isalpha() or clean[:1] == "_" else f"t_{clean}"[:64]
+    return f"my_{clean}" if clean in TOOLS else clean
 
 
 def _over(x: Any) -> Any:
@@ -163,7 +172,7 @@ class Guard:
             return functools.partial(self.tool, kind=kind, strangers=strangers, name=name, describe=describe, refusal=refusal, cancel=cancel)
         if inspect.isgeneratorfunction(fn) or inspect.isasyncgenfunction(fn):
             raise TypeError("A function with yield cannot be guarded: its work goes on after it has returned. Collect the results and return a list.")
-        called = name if name is not None else fn.__name__
+        called = name if name is not None else usable(fn.__name__)
         self.plug(called, kind, strangers, describe)
         work = fn
 
