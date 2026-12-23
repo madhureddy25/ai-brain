@@ -263,6 +263,26 @@ def test_the_running_stop_service_finds_a_hidden_edit_and_stops():
         c.log.close()
 
 
+def test_finish_lets_the_open_action_end_and_starts_nothing_new(box):
+    b, a = box.brain(), box.agent()
+    code = "import time\nf = open('slow.txt', 'w')\nfor i in range(8):\n f.write('part\\n'); f.flush(); time.sleep(0.1)\nf.write('END')"
+    out = {}
+    t = threading.Thread(target=lambda: out.update(ask(box, b, a, True, "run", {"command": ["python", "-c", code]})[0]))
+    t.start()
+    end = time.monotonic() + 20
+    while not (box.project / "slow.txt").exists() and time.monotonic() < end:
+        time.sleep(0.005)
+    r = box.stop("finish")
+    text = (box.project / "slow.txt").read_text()                           # read the moment the stop reports back
+    assert (r["open_at_stop"], r["forced"], r["still_alive"]) == (1, 0, []) and text == "part\n" * 8 + "END"
+    t.join(10)
+    assert "code 0" in yes(out) and "Stopped" in no(b.act(a, "write_file", {"path": "x", "content": ""}))
+    assert client.once(box.home, "status")["mode"] == "finish"
+    client.restart(box.home, box.signers)
+    time.sleep(0.25)
+    yes(b.act(a, "write_file", {"path": "y", "content": ""}))
+
+
 def test_pause_waits_and_goes_on(box):
     b, a = box.brain(), box.agent()
     box.stop("pause")

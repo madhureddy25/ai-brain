@@ -2,6 +2,10 @@
 
 Newest first. Failures are written down like everything else.
 
+## 24 December 2026: "did you build all of the plan?"
+
+The owner asked. The honest answer is no, and the old list of what is left did not show how much. [BACKLOG.md](BACKLOG.md) now compares every section. The check also found that the middle stop level, *finish, then stop*, had no automatic test. It worked in 5 of 5 tries by hand, and now has one.
+
 ## 24 December 2026: everything read once more before delivery
 
 It started with a wrong clock in the panel. All of the code was then read again, each suspicion was proved with an experiment, a test was written that failed, and only then was it fixed. All measurements were repeated on the corrected code.
