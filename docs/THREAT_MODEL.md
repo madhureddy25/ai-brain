@@ -29,5 +29,6 @@ All attackers are scripts written by the maker of the brain. They do not think, 
 - **Full rollback.** If someone restores an old copy of the log *and* of its second copy, the chain still looks valid. Keep the second copy on another device.
 - **A person who always says yes.** Then the attacks of strangers work as if there were no brain: 915 of 949 in the test. The limit of 10 questions in 10 minutes helps against tiredness, not against carelessness.
 - **Words.** The brain controls what an agent does, not what it says. A stranger's text can still make it recommend something.
-- **Programs with guarded tools have no cage.** Other code in such a program can do what it likes.
+- **Programs with guarded tools have no cage.** Other code in such a program can do what it likes. That includes a program that drives a machine: it could send commands to the motors past the shield. Only the stop box is out of its reach.
+- **The stop box trusts whoever has its key.** The key is in the brain's folder and in the chip. A program running as you, outside the cage, could read it and keep the motors on after a STOP. The red button on the box needs no computer and works in any case.
 - **Side channels.** An agent can leak a little information through timing or through the content of actions you approve.

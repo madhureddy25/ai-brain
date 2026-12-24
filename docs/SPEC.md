@@ -1,6 +1,6 @@
 # How the parts talk to each other
 
-Meant to be short enough to build a second version from. The stop service exists twice, in Python and in Go; both pass the same tests and can take turns with one log. Version 0.2.
+Meant to be short enough to build a second version from. The stop service exists twice, in Python and in Go; both pass the same tests and can take turns with one log. Version 0.3.
 
 ## Parts
 
@@ -10,6 +10,9 @@ Meant to be short enough to build a second version from. The stop service exists
 | Brain (`brain.py`) | Rules, questions, keys, tools | the stop service |
 | Agent | Any program, in the cage | the brain and the stop service |
 | Guard (`guard.py`) | A brain inside another program: its tools need permits, but there is no cage | the stop service, together with that program |
+| Machine (`machine.py`) | A guarded tool that drives: an AI wishes, the shield decides, a stop brakes | the stop service, together with that program, after the time it may need to brake |
+| Stop box (`machines/stopbox`) | A chip with two relays between battery and motors | nobody; if it dies, the motors have no power |
+| Cable program (`box.py`) | Carries the questions of the box to the stop service, and the answers back. It has no key and decides nothing | anybody; the motors then have no power |
 
 ## The line between a brain and the stop service
 
@@ -17,12 +20,18 @@ TCP on 127.0.0.1, one JSON object per line, one answer per request. Port and one
 
 | Request | From | Answer |
 | --- | --- | --- |
-| `begin` with `action` | brain | `{"ok": true, "no": 7}`: the action is written to the log and permitted. Or `{"ok": false, "mode", "why"}` |
+| `begin` with `action`, and `rest` for a machine that moves | brain | `{"ok": true, "no": 7}`: the action is written to the log and permitted. Or `{"ok": false, "mode", "why"}` |
 | `end` with `no`, `result` | brain | the permit is closed |
 | `note` with `kind`, `data` | brain | a line in the log that is not an action |
 | `target` with `name`, `target`; `untarget` | brain | a program that a stop has to end, known from its first moment. `target` is `{"kind": "pid", "pid", "born", "group"}` or `{"kind": "docker", "name"}` |
 | `stop` with `level`, `why` | anybody with the token | after the stop has been carried out: `still_alive`, `forced`, `going_on`, `saved` |
 | `status`; `challenge`; `restart` with `payload`, `sigs` | person | state; what has to be signed; the restart |
+
+`rest` says how many seconds a machine may need to come to a stand, 10 at most. A stop waits that long for this action before it ends the program.
+
+`status` also says which program the service is (`program`) and gives a fingerprint of it (`print`). If that differs from the program that would be started now, `aibrain start` replaces the service, but only while everything is stopped.
+
+A connection with the role `box` belongs to a stop box and knows two requests: `ask` with `question`, and `says` with `on` and `text` (what the box reports).
 
 A second connection with the role `pulse` carries the heartbeat: the brain sends `{}`, the answer carries the current mode.
 
@@ -52,6 +61,29 @@ There are three ways to stop, tried in this order:
 3. End a service that is there but does not answer within 3 seconds. The brains lose contact and end their agents.
 
 If none of these can be confirmed, the person is told so.
+
+Two things are added for machines. An action that was begun with `rest` keeps its permit for that long, so that the machine brakes and is not cut off while it drives. And every stop box that was on has half a second to report that its relays are open; `still_alive` names each one that has not.
+
+## Machines
+
+`Machine.drive` is one action from "a person said yes" until the machine stands. A thread asks the AI, another one asks the sensors, the shield and the state of the brain, ten times a second. A wish older than 0.5 s, a silent sensor or any other state than `run` means full braking. "Stands" means slower than 0.02 m/s, and it goes on braking for as long as the sensor may be wrong before it says so.
+
+The shield keeps one plan ready: full braking on the bend that the machine is on. For each step of time until it would stand, it compares the way that the machine can have made at most with the way that is free by then, whatever people do (any direction, at their greatest speed), and whichever of its ways another car takes. Commands that may still be on their way to the motors count at their worst. If the plan would not work after a wish, the wish is cut down to the strongest push after which it does; if there is none, the plan is carried out.
+
+## Stop box
+
+One line each way, over a serial cable at 115,200 baud.
+
+| Line | From | Meaning |
+| --- | --- | --- |
+| `?` and 16 hex digits | box | a question: the first 8 bytes of HMAC-SHA256(key, `q` + number of this start + number of this question) |
+| `=` and 16 hex digits | computer | the answer: the first 8 bytes of HMAC-SHA256(key, `a` + question). Only the stop service has the key |
+| `!` | computer | off at once |
+| `#on`, `#off`, `#fault`, `#hello`, `#key` | box | what has happened |
+
+The box asks every 25 ms. 70 ms after a question it switches off, unless the right answer has come; the counter runs in an interrupt, whatever the rest of its program does. A question is never repeated, also not after a restart, so an old answer is worth nothing. If its program hangs, the chip restarts after about 30 ms, and a restart means off. Before it gives power, it tests each relay for welded contacts.
+
+The service answers only while the state is `run`, or while a softer stop lets an open action finish.
 
 ## Log
 

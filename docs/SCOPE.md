@@ -14,7 +14,7 @@ The AI Brain is a program that sits between an AI agent and everything the agent
 | Many agents | One stop reaches all of them. |
 | Agents built with other frameworks | One line guards their tools: permission, questions, log and stop. But no cage. |
 | Purposes | Ten uses banned by the EU AI Act are refused or shown to a person. This relies on what the person says the purpose is. |
-| Moving machines | A speed and braking filter that sits under any planner (simulation only so far). |
+| Moving machines | A shield under any planner, a STOP that brakes until the machine stands, and a stop box that cuts the power. In simulators and on a simulated chip only: [MACHINES.md](MACHINES.md). |
 
 ## Not covered
 

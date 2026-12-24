@@ -2,6 +2,44 @@
 
 Newest first. Failures are written down like everything else.
 
+## 24 December 2026: Year 4, machines that move
+
+Questions and pass numbers were committed before the code: [prereg/year4.md](prereg/year4.md). How to use it: [MACHINES.md](MACHINES.md). All of it was tested in simulators and on a simulated chip, nothing on a real machine.
+
+### Changed after the pre-registration
+
+The pre-registration asks for a note here whenever a definition changes. Both changes were made on practice rooms, before the 1,000 test rooms were used for the first time.
+
+- **What counts as "the rover moves by itself".** At first: its wheels turn. Two practice drives counted as crashes although the rover stood: two people had wedged it in, and one of them walked on and dragged it along, wheels turning. Now: its motors were on during the last 0.3 seconds. This also counts a rover that is still rolling after braking, so it is not a softer rule. Pass numbers are the same.
+- **The road test was ended after 200 of 1,000 scenes.** In practice scenes it already missed one of its pass numbers (all crashes together at most one fifth), because other cars drive into ours while it stands. The missing 800 scenes would have taken more than two hours and could not have changed that verdict. It is reported as failed. For its first part, "drives into nothing that keeps to the limits", 200 scenes show less than 1,000 would have.
+
+### What went wrong, and what it taught
+
+| What happened | How it was found | What changed |
+| --- | --- | --- |
+| **The shield let a long machine touch a person.** A person who walked up to its side near the tail, while it drove a bend, was "behind" for one rule and "not behind" for the other. | The random test had only known round machines and cars. With a long rover in it, 2 contacts in the first practice run | Whoever moves and can reach the side of the machine leaves no room at all. The test now has a long rover, turning on the spot, and people who aim at the side. |
+| **The shield of the first round drove into what came towards it**, in 398 of 400 worst cases with a car and 329 of 400 with a rover. | A test with oncoming things, which the old test did not have | It no longer counts on the brakes of what comes towards us. 0 of 400 for both. |
+| **The simulated rover slid on its own wheels.** It surged by up to 0.2 m/s while its motors slowed down evenly. So its drives said nothing about a real rover. | One contact with the shield on, traced step by step | It was the numerical method of the simulator together with very light wheels. Repaired, checked in the air, on bends and on the spot. All earlier practice runs were thrown away. |
+| **The brakes of the rover were timed wrongly**, until the first moment at which it stood. It was rocking, and went on. | The same contact | The last moment counts. The measurement of the rover now begins with 2,000 braking tests, and fails if one limit does not hold. |
+| **The limits were too careful.** With three or four people in the room, the rover stood for most of the time, and reached its goal in only 68 % of the practice drives. | A planner that knows the whole map did even worse under the same shield, so the driver was not the problem | The reaction time was measured and set to 0.20 s instead of 0.30 s. Being careless with limits is dangerous, being twice as careful makes the machine useless. |
+| **The first explanation for that was wrong.** It seemed that the rover could not turn away when it was blocked. | An experiment before any change: 78 instead of 81 of 120 | Turning on the spot was built in because it is right, but not as the cure. |
+| **"It stands" was said a moment too early.** A sensor may be wrong by the stated error, so the machine could still be rolling. | Reading the code while planning the test of STOP | It brakes on for as long as that error allows, and only then reports back. |
+| **The check of the CARLA program could not fail.** The type checker did not read the types of CARLA and called everything correct. | Four deliberate mistakes, and none was found | It gets the types handed over. The deliberate mistakes are now part of the test. |
+| **Results of long measurements were kept although the network had changed**, because only programs counted for the fingerprint. | Thought of before the first run | The network and the program of the chip count as well. |
+| The answer of the stop box took the chip 13 ms, too long for 40 questions a second. | The simulated chip counts cycles | It prepares the next question while it has nothing else to do. |
+| If both relays stick, nothing can switch off any more, and the box said nothing about it. | The list of broken parts | It says so, as a danger, and names the relay if only one sticks. |
+| A test measured seconds and failed on a slower day. | The computer was 40 % slower in the evening | It measures growth: twice the text must not take four times as long. |
+
+### What does not work
+
+**In road traffic the shield is not enough.** It keeps our car from driving into others, but it does that by stopping, and in the simulator the others do not brake for a car that stands in their way. Waiting before a crossing, looking further ahead and keeping a wider distance were tried; none of them helped, and one caused a new crash, so they were taken out again. A road needs a plan for where to stop, not only whether.
+
+### Decisions
+
+- **The brain does not wait for the stop box to do its part, it asks it.** After a STOP, every box must report that its relays are open. One that does not is named in the answer to the STOP.
+- **A machine gets the time it needs to brake**, at most 10 seconds, before a stop cuts its program off. A program that is cut off while driving would leave the machine to its motor control.
+- **An update no longer needs a restart of the computer.** `aibrain start` replaces an old stop service, but only while everything is stopped. `start` and `status` say so if the rules in the folder are not the ones in force.
+
 ## 24 December 2026: the second round
 
 The owner saw the list of what was missing and asked for each item. The questions and pass numbers were committed first ([prereg/second_round.md](prereg/second_round.md)), then the code. What exists now and what does not is in [BACKLOG.md](BACKLOG.md); the numbers are in [SAFETY_CASE.md](SAFETY_CASE.md).

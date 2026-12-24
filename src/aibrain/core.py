@@ -36,6 +36,7 @@ FULL_CHECK = 30.0           # seconds between two complete readings of the log
 LONG_LOG = 100_000          # lines; a restart puts a longer log away and goes on in a new file, so that every start stays quick
 WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions; after that it cuts them off, except for a pause
 REST = 10.0                 # the longest time that a machine may ask for, to brake until it stands
+STUCK = 0.5                 # if nobody has got the lock for this long, the stop boxes get no more right answers
 MAX_LINE = 1_000_000
 
 
@@ -119,6 +120,8 @@ class Core:
         self.state = StopState()
         self.why, self.who = "not started yet", ""
         self.tick = time.monotonic()                # renewed ten times a second; an old value means we stood still
+        self.free = self.tick                       # when the lock was last seen free, in a service that had not stood still
+        self.no_power = False                       # a kill sets this before it even waits for the lock
         self.brains: dict[str, BrainLink] = {}
         self.boxes: list[BoxLink] = []
         self.rest: dict[int, float] = {}            # open actions of machines that move: seconds until they stand
@@ -182,7 +185,9 @@ class Core:
 
     # ---------------------------------------------------------------- stopping
     def _flip(self, level: str, who: str, why: str) -> tuple[bool, int, bool]:
-        """The switch itself. From the moment this holds the lock, no new action can start."""
+        """The switch itself. From the moment this holds the lock, no new action can start. Motors lose their power even before that."""
+        if level == KILL:
+            self.no_power = True
         with self.cv:
             changed = self.state.stop(level, secrets.token_hex(8), secrets.token_hex(16))
             in_flight, saved = len(self.state.permits), True
@@ -224,8 +229,12 @@ class Core:
 
     # ---------------------------------------------------------------- stop boxes
     def _may_have_power(self) -> bool:
-        """The motors may stay on while things may run, and until an action is over that a softer stop lets finish."""
-        return self.state.mode == RUN or self.state.mode in (PAUSE, FINISH) and bool(self.state.permits)
+        """The motors may stay on while things may run, and until an action is over that a softer stop lets finish.
+
+        This is asked without the lock, because the lock is held while something is written to the disk, and a slow disk must not
+        look like a dead computer. So a kill says it beforehand (`no_power`), and a lock that is never free means no."""
+        return (not self.no_power and time.monotonic() - self.free < STUCK
+                and (self.state.mode == RUN or self.state.mode in (PAUSE, FINISH) and bool(self.state.permits)))
 
     def _power_off(self) -> list[str]:
         """After a stop, every box that was on has to say that its relays are open. Whoever does not is named."""
@@ -238,15 +247,14 @@ class Core:
     def box_request(self, b: BoxLink, m: dict) -> dict:
         if m.get("op") == "ask":                            # the box has asked a question that nobody can guess: the answer needs its key
             question = bytes.fromhex(m["question"])
-            with self.cv:
-                if time.monotonic() - self.tick > DEAD_AFTER:
-                    self.stood_still()
-                if not self._may_have_power():
-                    return {"ok": False, "mode": self.state.mode}
+            if not self._may_have_power():
+                return {"ok": False, "why": "the motors may not have power now"}
             return {"ok": True, "answer": hmac.new(b.key, b"a" + question, hashlib.sha256).hexdigest()[:16]}
         if m.get("op") == "says":
             with self.cv:
                 b.on = m.get("on") is True
+                if b not in self.boxes:                     # a line on which it only asks does not count as a box
+                    self.boxes.append(b)
                 self._note("box", {"name": b.name, "says": str(m.get("text", ""))[:80]})
                 self.cv.notify_all()
                 return {"ok": True}
@@ -300,6 +308,7 @@ class Core:
         with self.cv:
             gap, self.tick = time.monotonic() - self.tick, time.monotonic()
             if gap <= DEAD_AFTER or not self.brains:
+                self.free = time.monotonic()
                 return False
             self._flip(KILL, "stop service", f"The stop service itself stood still for {gap:.1f} s." +
                        (" Maybe the computer was asleep." if gap > 60 else ""))
@@ -387,6 +396,7 @@ class Core:
             self._latch_off()
             if not self.state.restart(payload, True):
                 raise Refused("The restart did not happen.")
+            self.no_power = False
             self.why = self.who = ""
             self.cv.notify_all()
             return {"ok": True, "mode": RUN, "epoch": self.state.epoch, "old_log_kept_in": aside}
@@ -519,10 +529,8 @@ class Handler(socketserver.StreamRequestHandler):
             self._send({"ok": False, "why": "There is no key for a stop box yet. Make one with: aibrain box key"})
             return
         box = BoxLink(name, key)
-        with core.cv:
-            core.boxes.append(box)
         try:
-            self._send({"ok": True, "mode": core.state.mode})
+            self._send({"ok": True})
             while (m := self._read()) is not None:
                 try:
                     self._send(core.box_request(box, m))
@@ -530,7 +538,8 @@ class Handler(socketserver.StreamRequestHandler):
                     self._send({"ok": False, "why": f"bad request ({type(e).__name__})"})
         finally:                                            # without us the box hears nothing, so it switches the motors off by itself
             with core.cv:
-                core.boxes.remove(box)
+                if box in core.boxes:
+                    core.boxes.remove(box)
                 if box.on:
                     core._note("box", {"name": name, "says": "contact lost while the motors were on"})
                 core.cv.notify_all()

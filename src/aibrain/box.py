@@ -7,6 +7,7 @@ It knows no key and decides nothing: if it breaks, hangs or is ended, the box he
 from __future__ import annotations
 
 import os
+import queue
 import random
 import secrets
 import select
@@ -86,22 +87,26 @@ def in_words(line: str) -> str:
 
 
 class Carrier:
-    """Carries questions and answers until somebody calls `stop`."""
+    """Carries questions and answers until `over` is set. An answer has to be back within 70 ms, so nothing else happens on that way:
+    what the box reports goes to the screen and to the stop service in a thread and on a line of its own, because a report is
+    written into the log, and a disk can be slow."""
 
     def __init__(self, home: Path, cable: Cable, name: str = "machine", say: Callable[[str], None] = lambda s: None) -> None:
         self.home, self.cable, self.name, self.say = home, cable, name, say
         self.over, self.told = False, threading.Condition()
         self.link: client.Link | None = None
         self.heard: list[tuple[float, str]] = []            # what the box has said, and when
+        self._news: queue.Queue[str] = queue.Queue()
 
     def run(self) -> None:
-        tried = -1.0
+        tried, reports = -1.0, threading.Thread(target=self._report, daemon=True, name="reports of the box")
+        reports.start()
         try:
             while not self.over:
                 text = self.cable.line()
                 if self.link is None and time.monotonic() - tried > 0.5:
                     tried = time.monotonic()
-                    self._connect()
+                    self.link = self._connect()
                 if not text:
                     continue
                 if text[0] == "?":
@@ -110,31 +115,50 @@ class Carrier:
                     with self.told:
                         self.heard = [*self.heard[-99:], (time.monotonic(), text)]
                         self.told.notify_all()
-                    self.say(f"Stop box {self.name}: {in_words(text)}")
-                    if text.startswith(("#on", "#off", "#fault", "#hello")):
-                        self._ask("says", on=text in ("#on", "#fault 5"), text=in_words(text))
+                    self._news.put(text)
         finally:
+            self.over = True
+            reports.join(1)
             if self.link:
                 self.link.close()
 
-    def _connect(self) -> None:
+    def _connect(self) -> client.Link | None:
         try:
-            self.link = client.Link(self.home, "box", timeout=1.0, name=self.name)
+            return client.Link(self.home, "box", timeout=1.0, name=self.name)
         except client.CoreGone:
-            self.link = None
-
-    def _ask(self, op: str, **kw) -> dict:
-        if self.link is None:
-            return {}
-        try:
-            return self.link.ask(op, **kw)
-        except client.CoreGone:
-            self.link = None
-            return {}
+            return None
 
     def _answer(self, question: str) -> str:
-        a = self._ask("ask", question=question).get("answer")
+        a = None
+        if self.link:
+            try:
+                a = self.link.ask("ask", question=question).get("answer")
+            except client.CoreGone:
+                self.link = None
         return f"={a}" if a else "!"                        # without a clear yes: off at once
+
+    def _report(self) -> None:
+        link: client.Link | None = None
+        open_report: dict | None = {"on": False, "text": "connected"}
+        while not self.over:
+            if open_report:                                 # until the stop service has it: it must know whether the motors are on
+                link = link or self._connect()
+                try:
+                    if link:
+                        link.ask("says", **open_report)
+                        open_report = None
+                        continue
+                except client.CoreGone:
+                    link = None
+            try:
+                text = self._news.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            self.say(f"Stop box {self.name}: {in_words(text)}")
+            if text.startswith(("#on", "#off", "#fault", "#hello")):
+                open_report = {"on": text in ("#on", "#fault 5"), "text": in_words(text)}
+        if link:
+            link.close()
 
     def wait_for(self, start: str, since: float, seconds: float) -> tuple[float, str] | None:
         end = time.monotonic() + seconds

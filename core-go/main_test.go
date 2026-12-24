@@ -16,8 +16,9 @@ func testCore(t *testing.T) *Core {
 		t.Fatal(err)
 	}
 	log.open()
-	c := &Core{latch: t.TempDir() + "/STOPPED", state: newState(), log: log, brains: map[string]*Brain{}, boxes: map[*Box]bool{}, rest: map[int64]time.Duration{}, changed: make(chan struct{}), tick: time.Now()}
+	c := &Core{latch: t.TempDir() + "/STOPPED", state: newState(), log: log, brains: map[string]*Brain{}, boxes: map[*Box]bool{}, rest: map[int64]time.Duration{}, changed: make(chan struct{}), tick: time.Now(), began: time.Now()}
 	c.state.mode = Run
+	c.setPower()
 	return c
 }
 
@@ -88,6 +89,35 @@ func TestTheMotorsHaveNoPowerAfterAStop(t *testing.T) {
 	c.boxRequest(box, object{"op": "says", "on": false, "text": "motors off"})
 	if left := c.powerOff(); len(left) != 0 {
 		t.Fatal(left)
+	}
+}
+
+// The lock is held while something is written to the disk. The box must not wait for that, a stop must not either, and a lock that
+// is never free again means off.
+func TestASlowDiskDoesNotLookLikeADeadComputer(t *testing.T) {
+	c, box := testCore(t), &Box{name: "rover", key: []byte("k")}
+	ask := func() bool { return c.boxRequest(box, object{"op": "ask", "question": "00ff"})["ok"] == true }
+	c.mu.Lock() // a slow write
+	from := time.Now()
+	if !ask() || time.Since(from) > 50*time.Millisecond {
+		t.Fatal("the box had to wait for the lock")
+	}
+	done := make(chan bool)
+	go func() { c.stop(Kill, "x", "y"); done <- true }()
+	time.Sleep(50 * time.Millisecond)
+	if c.state.mode != Run || ask() {
+		t.Fatal("a stop has to take the power away before it gets the lock")
+	}
+	c.noPower.Store(false)
+	time.Sleep(stuck)
+	if ask() {
+		t.Fatal("right answers from a service whose lock is never free")
+	}
+	c.mu.Unlock()
+	<-done
+	c.free.Store(int64(time.Since(c.began)))
+	if c.state.mode != Kill || ask() {
+		t.Fatal("power after a stop")
 	}
 }
 

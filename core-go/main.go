@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -31,6 +32,7 @@ const (
 	deadAfter = 1500 * time.Millisecond // of silence, before a brain counts as dead
 	fullCheck = 30 * time.Second        // between two complete readings of the log
 	longRest  = 10 * time.Second        // the longest time that a machine may ask for, to brake until it stands
+	stuck     = 500 * time.Millisecond  // if nobody has got the lock for this long, the stop boxes get no more right answers
 	version   = "0.3.0"
 	maxLine   = 1_000_000
 )
@@ -142,6 +144,12 @@ type Core struct {
 	boxes   map[*Box]bool
 	rest    map[int64]time.Duration // open actions of machines that move: how long until they stand
 	print   string                  // fingerprint of this program. After an update it tells an old service from a new one
+
+	// for the stop boxes, which ask without the lock
+	began   time.Time
+	free    atomic.Int64 // when the lock was last seen free, in a service that had not stood still; ns since `began`
+	power   atomic.Bool  // the state allows it
+	noPower atomic.Bool  // a kill sets this before it even waits for the lock
 }
 
 func newCore(home string) (*Core, error) {
@@ -166,8 +174,9 @@ func newCore(home string) (*Core, error) {
 	}
 	c := &Core{home: home, latch: filepath.Join(home, "state", "STOPPED"), token: randomHex(24), trust: trust, state: newState(), log: log,
 		why: "not started yet", tick: time.Now(), brains: map[string]*Brain{}, boxes: map[*Box]bool{}, rest: map[int64]time.Duration{},
-		print: ownPrint(), changed: make(chan struct{})}
+		print: ownPrint(), changed: make(chan struct{}), began: time.Now()}
 	c.load()
+	c.setPower()
 	return c, nil
 }
 
@@ -242,6 +251,7 @@ func (c *Core) write(kind string, data object) bool {
 		return true
 	}
 	if c.state.stop(Kill, randomHex(8), randomHex(16)) {
+		c.setPower()
 		c.why, c.who = "The log is damaged: "+err.Error()+".", "stop service"
 		c.latchOn(nil)
 		go c.killAll()
@@ -264,8 +274,11 @@ func (c *Core) tell() {
 
 // ---------------------------------------------------------------------------------------------- stopping
 
-// flip is the switch itself. From the moment this holds the lock, no new action can start.
+// flip is the switch itself. From the moment this holds the lock, no new action can start. Motors lose their power even before that.
 func (c *Core) flip(level, who, why string) (changed bool, open int, saved bool) {
+	if level == Kill {
+		c.noPower.Store(true)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.flipLocked(level, who, why)
@@ -273,6 +286,7 @@ func (c *Core) flip(level, who, why string) (changed bool, open int, saved bool)
 
 func (c *Core) flipLocked(level, who, why string) (bool, int, bool) {
 	changed := c.state.stop(level, randomHex(8), randomHex(16))
+	c.setPower()
 	open, saved := len(c.state.permits), true
 	if changed {
 		c.why, c.who = why, who
@@ -342,14 +356,22 @@ func (c *Core) drain(limit time.Duration, force bool) (int, int) {
 	for w := range stuck {
 		n += c.state.void(w)
 	}
+	c.setPower()
 	return n, len(c.state.permits)
 }
 
 // ---------------------------------------------------------------------------------------------- stop boxes
 
-// mayHavePower: the motors may stay on while things may run, and until an action is over that a softer stop lets finish.
+// setPower: the motors may stay on while things may run, and until an action is over that a softer stop lets finish. To be called
+// with the lock after each change of the state.
+func (c *Core) setPower() {
+	c.power.Store(c.state.mode == Run || (c.state.mode == Pause || c.state.mode == Finish) && len(c.state.permits) > 0)
+}
+
+// mayHavePower is asked without the lock, because the lock is held while something is written to the disk, and a slow disk must
+// not look like a dead computer. So a kill says it beforehand (noPower), and a lock that is never free means no.
 func (c *Core) mayHavePower() bool {
-	return c.state.mode == Run || (c.state.mode == Pause || c.state.mode == Finish) && len(c.state.permits) > 0
+	return !c.noPower.Load() && time.Since(c.began)-time.Duration(c.free.Load()) < stuck && c.power.Load()
 }
 
 // powerOff: after a stop, every box that was on has to say that its relays are open. Whoever does not is named.
@@ -379,25 +401,23 @@ func (c *Core) powerOff() []string {
 }
 
 func (c *Core) boxRequest(b *Box, m object) object {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	switch text(m, "op") {
 	case "ask": // the box has asked a question that nobody can guess: the answer needs its key
 		question, err := hex.DecodeString(text(m, "question"))
 		if err != nil || len(question) == 0 {
 			return no("bad request (no question)")
 		}
-		if time.Since(c.tick) > deadAfter {
-			c.stoodStill()
-		}
 		if !c.mayHavePower() {
-			return object{"ok": false, "mode": c.state.mode}
+			return no("the motors may not have power now")
 		}
 		h := hmac.New(sha256.New, b.key)
 		h.Write(append([]byte("a"), question...))
 		return object{"ok": true, "answer": hex.EncodeToString(h.Sum(nil))[:16]}
 	case "says":
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		b.on, _ = m["on"].(bool)
+		c.boxes[b] = true // a line on which it only asks does not count as a box
 		c.write("box", object{"name": b.name, "says": cut(text(m, "text"), 80)})
 		c.tell()
 		return object{"ok": true}
@@ -461,6 +481,7 @@ func (c *Core) lost(b *Brain, why string) {
 	c.endBrain(b)
 	c.mu.Lock()
 	c.state.void(b.id)
+	c.setPower()
 	delete(c.brains, b.id)
 	c.tell()
 	c.mu.Unlock()
@@ -474,6 +495,7 @@ func (c *Core) stoodStill() bool {
 	gap := now.Sub(c.tick)
 	c.tick = now
 	if gap <= deadAfter || len(c.brains) == 0 {
+		c.free.Store(int64(time.Since(c.began)))
 		return false
 	}
 	why := fmt.Sprintf("The stop service itself stood still for %.1f s.", gap.Seconds())
@@ -623,6 +645,8 @@ func (c *Core) restart(payload object, sigs any) object {
 	if !c.state.restart(true) {
 		return no("The restart did not happen.")
 	}
+	c.noPower.Store(false)
+	c.setPower()
 	c.why, c.who = "", ""
 	c.tell()
 	return object{"ok": true, "mode": Run, "epoch": c.state.epoch, "old_log_kept_in": aside}
@@ -673,6 +697,7 @@ func (c *Core) brainRequest(b *Brain, m object) object {
 			return no("bad request (no number)")
 		}
 		done := c.state.end(n, b.id)
+		c.setPower()
 		result := m["result"]
 		if result == nil {
 			result = ""
@@ -838,10 +863,6 @@ func (c *Core) box(conn net.Conn, r *bufio.Reader, send func(object) bool, name 
 		return
 	}
 	b := &Box{name: name, key: key}
-	c.mu.Lock()
-	c.boxes[b] = true
-	mode := c.state.mode
-	c.mu.Unlock()
 	defer func() { // without us the box hears nothing, so it switches the motors off by itself
 		c.mu.Lock()
 		delete(c.boxes, b)
@@ -851,7 +872,7 @@ func (c *Core) box(conn net.Conn, r *bufio.Reader, send func(object) bool, name 
 		c.tell()
 		c.mu.Unlock()
 	}()
-	if !send(object{"ok": true, "mode": mode}) {
+	if !send(object{"ok": true}) {
 		return
 	}
 	for {

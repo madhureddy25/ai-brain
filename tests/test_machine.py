@@ -206,6 +206,39 @@ def test_the_box_gets_right_answers_only_while_things_may_run(box):
     link.close()
 
 
+def test_a_slow_disk_does_not_look_like_a_dead_computer_and_does_not_hold_up_a_stop(box, tmp_path):
+    """The stop service writes to the disk while it holds its lock. The box must not wait for that; a STOP must not either; and a
+    lock that is never free again means off."""
+    from aibrain import core as service
+    (box.home / "keys" / "box.key").write_bytes(KEY)
+    c = service.Core.__new__(service.Core)                      # the inside of a stop service, without its connections
+    c.home, c.cv, c.state, c.brains, c.boxes, c.rest = box.home, threading.Condition(), service.StopState(), {}, [], {}
+    c.tick = c.free = time.monotonic()
+    c.no_power, c.why, c.who, c.latch, c.log = False, "", "", tmp_path / "STOPPED", type("Log", (), {"add": lambda *a: None})()
+    c.state.mode = service.RUN
+    b, q = service.BoxLink("rover", KEY), {"op": "ask", "question": "0011223344556677"}
+    held, free = threading.Event(), threading.Event()
+
+    def writes_slowly() -> None:
+        with c.cv:
+            held.set()
+            free.wait(5)
+    threading.Thread(target=writes_slowly, daemon=True).start()
+    held.wait()
+    t = time.monotonic()
+    assert c.box_request(b, q)["ok"] and time.monotonic() - t < 0.05            # answered although the lock is taken
+    stop = threading.Thread(target=lambda: c.stop(service.KILL, "a person", "the test"), daemon=True)
+    stop.start()
+    time.sleep(0.05)
+    assert c.state.mode == service.RUN and not c.box_request(b, q)["ok"]         # the stop still waits, the motors do not
+    c.no_power = False
+    c.free -= 0.6
+    assert not c.box_request(b, q)["ok"]                                         # half a second without a free lock: something is wrong
+    free.set()
+    stop.join(3)
+    assert c.state.mode == service.KILL and not c.box_request(b, q)["ok"]
+
+
 def test_a_stop_waits_for_the_box_and_names_one_that_does_not_say_that_it_is_off(box):
     (box.home / "keys" / "box.key").write_bytes(KEY)
     link = client.Link(box.home, "box", timeout=5, name="rover")

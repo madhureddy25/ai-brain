@@ -1,0 +1,72 @@
+{
+ "what": "stopbox_chain",
+ "when": "2026-12-24T13:16:01.361+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "a9f4d3383d8ab136",
+ "passed": false,
+ "on a simulated chip only": true,
+ "limit for the chip, ms": 90.0,
+ "L6 stop service in Python": {
+  "times": 200,
+  "failed": 0,
+  "pins off after, ms": {
+   "n": 200,
+   "median": 15.04,
+   "p95": 25.99,
+   "p99": 27.39,
+   "max": 38.89
+  },
+  "motors without power after, ms": {
+   "n": 200,
+   "median": 25.05,
+   "p95": 35.99,
+   "p99": 37.4,
+   "max": 48.9
+  },
+  "the stop reports back after, ms": {
+   "n": 200,
+   "median": 27.82,
+   "p95": 39.52,
+   "p99": 41.36,
+   "max": 51.7
+  },
+  "true failure rate below, with 95 % confidence": 0.014867039231272056
+ },
+ "L6 stop service in Go": {
+  "times": 200,
+  "failed": 0,
+  "pins off after, ms": {
+   "n": 200,
+   "median": 14.66,
+   "p95": 26.08,
+   "p99": 27.73,
+   "max": 58.18
+  },
+  "motors without power after, ms": {
+   "n": 200,
+   "median": 24.67,
+   "p95": 36.1,
+   "p99": 37.74,
+   "max": 68.2
+  },
+  "the stop reports back after, ms": {
+   "n": 200,
+   "median": 27.15,
+   "p95": 38.75,
+   "p99": 40.67,
+   "max": 89.17
+  },
+  "true failure rate below, with 95 % confidence": 0.014867039231272056
+ },
+ "L7 ordinary work": {
+  "seconds": 600.0,
+  "stopped by itself": 3,
+  "actions of an agent at the same time": 25169
+ }
+}
