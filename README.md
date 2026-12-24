@@ -31,7 +31,15 @@ python -m aibrain connect
 
 Then in VS Code: **Terminal > Run Task > Brain: serve**. It prints a link to the control panel.
 
-**After an update** of this folder: `python -m aibrain sign` puts the new rules in force. It needs both keys and keeps your region.
+**After an update** of this folder: `python -m aibrain stop`, then restart the computer, because the old stop service goes on running until then. After that:
+
+```
+python -m pip install -e ".[vscode]"
+python -m aibrain sign
+python -m aibrain start
+```
+
+`sign` puts the new rules in force. It needs both keys and keeps your region.
 
 ## Stop it
 

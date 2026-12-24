@@ -44,4 +44,5 @@ Compared with the plan ([TEN_YEAR_VSCODE_PLAN.md](plan/TEN_YEAR_VSCODE_PLAN.md))
 - [ ] Detect harm by not acting: a duty that has not been done in time
 - [ ] Tests for agents that work together against the rules
 - [ ] The shield on a real machine, with its measured brakes and delays, and a stop in hardware
+- [ ] After an update of the folder, end the old stop service without a restart of the computer, and say so when the rules in the folder are newer than the signed ones
 - [ ] A bound for the brain itself: today, a program with the owner's rights outside the cage could replace it

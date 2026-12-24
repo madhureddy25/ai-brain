@@ -52,6 +52,10 @@ When the paper was to be written, a search for related work found S. Khan's "Sto
 - F3 was run with five random starts instead of one.
 - AgentDojo: the pass numbers are computed as registered, with AgentDojo's own judge. The second count is an addition.
 
+### The update, rehearsed
+
+Before delivery, a folder and a home made with version 0.1.0a1 were brought to this version, once while the brain was off and once while it was running. The keys, the region and the log went on working, and the new STOP also stops the old stop service. Two weak points showed: the old stop service goes on running until the computer is restarted, and nobody is told when the rules in the folder are newer than the signed ones. The start guide now says what to do. The repair in code is in the backlog, because it would have meant measuring everything again.
+
 ### Decisions
 
 - **A tool that is still busy half a second after "kill now" is ended with its whole program.** Python cannot end one thread, and every softer way leaves something at work.
