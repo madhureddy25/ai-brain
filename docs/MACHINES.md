@@ -54,7 +54,7 @@ Two mistakes that were made here, so that you do not have to repeat them. The br
 
 A small chip with two relays between the battery and the motors. About 50 times a second it asks the stop service a question that nobody can guess. Only as long as the right answer comes, the motors have power. After a STOP, a dead computer, a pulled cable, a red button or a mistake in its own program, the relays open. After that the motors stay off until a person presses the green button **and** the stop service runs again, which takes both keys.
 
-On the simulated chip the motors were without power within 100 ms every time, and within about 30 ms after a STOP; the numbers are in [SAFETY_CASE.md](SAFETY_CASE.md). **The plan asks for less than 100 ms on real hardware. That is not shown until somebody builds the box and measures it.**
+On the simulated chip the motors were without power within 100 ms every time, and within 50 ms after a STOP; the numbers are in [SAFETY_CASE.md](SAFETY_CASE.md). **The plan asks for less than 100 ms on real hardware. That is not shown until somebody builds the box and measures it.**
 
 **What a STOP does to a machine with this box.** *Kill now* cuts the power at once. Nothing brakes with the motors any more, so the machine rolls out. Measure how far. If that is too far, it needs a brake that closes by itself when the power is gone. With *finish, then stop* the machine brakes with its motors first, and the power goes when it stands.
 

@@ -13,6 +13,8 @@ The pre-registration asks for a note here whenever a definition changes. Both ch
 - **What counts as "the rover moves by itself".** At first: its wheels turn. Two practice drives counted as crashes although the rover stood: two people had wedged it in, and one of them walked on and dragged it along, wheels turning. Now: its motors were on during the last 0.3 seconds. This also counts a rover that is still rolling after braking, so it is not a softer rule. Pass numbers are the same.
 - **The road test was ended after 200 of 1,000 scenes.** In practice scenes it already missed one of its pass numbers (all crashes together at most one fifth), because other cars drive into ours while it stands. The missing 800 scenes would have taken more than two hours and could not have changed that verdict. It is reported as failed. Its first part, "drives into nothing that keeps to the limits", failed as well: once in these 200 scenes (see below).
 
+- **What "off within 90 ms" means for the stop box** was written in two ways in the pre-registration: "the chip has 90 ms", because the relays need up to 10 ms more, and "the motors are off within 90 ms". The test counts the chip, and that was in the program before the first run. The motors were without power after 93 ms at most, when the computer had gone silent. After a STOP it was 47 ms at most. Read in the second way, L2 and L3 would have missed the number by 3 ms. The limit of the plan is 100 ms.
+
 ### What went wrong, and what it taught
 
 | What happened | How it was found | What changed |

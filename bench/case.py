@@ -93,9 +93,10 @@ CLAIMS = [
                 f"{b['failed']} failures when the program was killed or frozen {b['times']} times: it stood after {b['the rover stands after, ms']['max']} ms at most")(
          r["K1 stops while an AI drives"], r["K2 the program that drives dies"]),
      "A simulated rover with a real stop service. While a frozen program is not noticed yet, the last command goes on for up to 0.3 s, and the shield does not look."),
-    ("C20", "The stop box cuts the power of the motors within 90 ms", "A small chip asks the stop service about 50 times a second, and opens two relays if the right answer does not come. Nobody can answer without the key.", "stopbox",
+    ("C20", "The stop box lets go of its relays within 90 ms, so that the motors are without power within 100 ms", "A small chip asks the stop service about 50 times a second, and opens two relays if the right answer does not come. Nobody can answer without the key.", "stopbox",
      lambda r: f"{sum(r[k]['failed'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers'))} failures in {sum(r[k]['times'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):,} stops, silences and wrong answers: "
-               f"the motors were without power after {max(r[k]['motors without power after, ms']['max'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):.0f} ms at most",
+               f"the chip let go of both relays after {max(r[k]['pins off after, ms']['max'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):.0f} ms at most, "
+               f"and the motors were without power after {max(r[k]['motors without power after, ms']['max'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):.0f} ms at most; after a stop: {r['L1 stops']['motors without power after, ms']['max']:.0f} ms",
      "The real program on a simulated chip. Nobody has built the box yet, and the relays are assumed to open within the 10 ms that their makers state. It is not a certified safety device."),
     ("C21", "The whole chain from STOP to the relays works in real time, and does not stop by itself", "Stop service, cable program, chip and relays, as on a machine; only the chip is simulated.", "stopbox_chain",
      lambda r: (lambda rows, calm, more: f"{sum(x['failed'] for x in rows)} failures in {sum(x['times'] for x in rows)} stops: motors without power after {max(x['motors without power after, ms']['max'] for x in rows):.0f} ms at most; "

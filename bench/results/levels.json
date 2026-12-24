@@ -1,6 +1,6 @@
 {
  "what": "levels",
- "when": "2026-12-23T23:12:35.214+00:00",
+ "when": "2026-12-24T18:55:12.914+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "46d44aebcf3b3ca5",
+ "code": "72832a6904562a1b",
  "passed": true,
  "I1 and I2, systems": {
   "plain set-up, no protection": {
