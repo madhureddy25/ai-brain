@@ -2,7 +2,7 @@
 
 Built by a program from the measured results. Do not edit by hand; run `python bench/safety_case.py`.
 
-Built: 2026-12-23 23:26 UTC. Code: `46d44aebcf3b3ca5`.
+Built: 2026-12-24 00:17 UTC. Code: `46d44aebcf3b3ca5`.
 
 **This is the maker's own evidence. Nobody outside has checked it.** Its form (claim, reason, evidence, limits) follows the style of UL 4600; it is not a certificate.
 

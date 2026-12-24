@@ -4,7 +4,7 @@ Compared with the plan ([TEN_YEAR_VSCODE_PLAN.md](plan/TEN_YEAR_VSCODE_PLAN.md))
 
 | Section | Built | Not built |
 | --- | --- | --- |
-| 0 Ground rules | Rules and pass numbers before code, tests, journal, tags, two papers as drafts | Using the brain while building the brain |
+| 0 Ground rules | Rules and pass numbers before code, tests, journal, tags, a paper as a draft ([papers/StopBench_paper.docx](papers/StopBench_paper.docx)) | Using the brain while building the brain |
 | 1 VS Code setup | Folders, tasks, extensions, debug settings, cage container, CI file | The one-key stop must be added by you ([VSCODE.md](VSCODE.md)). The CI has never run, because there is no repository online |
 | 2 Year 1, core | Everything in the plan's list, StopBench with 15 scenarios, 400 random edits | Real models; rules 6, 7 and 15; outside comments (Gate 0); release online. The bridge was tested with the official MCP package, not with Copilot or Claude Code |
 | 3 Year 2, make it hard | Filter for system calls, one memory limit, tests of what the cage keeps in, second model as checker, AgentDojo with a worst-case agent, plug-in for Inspect | gVisor is written but never run; Firecracker; AgentHarm and ControlArena; tests for agents that work against you together; harm by not acting; how often agents cheat on impossible tasks (P5) |
@@ -14,7 +14,7 @@ Compared with the plan ([TEN_YEAR_VSCODE_PLAN.md](plan/TEN_YEAR_VSCODE_PLAN.md))
 | 7 Year 6, fleets | One stop for 100 agents, a loop that improves settings, a loop in which an AI changes its own code with a hidden judge | A real model as the proposer; tests for groups of agents (P3) |
 | 8 Year 7, trusted hardware | Signed list of the brain's code, signed statement for an outsider, its key in the security chip (Windows), 100 one-byte changes | A run with a real chip; confidential computing |
 | 9 Year 8, certification | Levels, signed results, leaderboard page, evidence pack (the safety case), kit for others | Five outside projects |
-| 10 Years 9 and 10 | One-line plug-ins for five frameworks, the stop service in Go, check of every state of the stop logic, final report | A neutral home |
+| 10 Years 9 and 10 | One-line plug-ins for five frameworks, the stop service in Go, check of every state of the stop logic, final report ([papers/AI_Brain_final_report.docx](papers/AI_Brain_final_report.docx)) | A neutral home |
 | 11, 12 Overview and money | Nothing to build | |
 | 13 Risks | This list, a form for bug reports | |
 | 14 First four weeks | All of it | The public repository |

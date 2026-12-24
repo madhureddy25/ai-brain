@@ -13,5 +13,5 @@ bench/results/work/
 *.pem
 *.key
 .env
-core-go/bin/
+docs/papers/source/node_modules/
 site/public/
