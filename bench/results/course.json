@@ -1,0 +1,58 @@
+{
+ "what": "course",
+ "when": "2026-12-24T12:37:59.516+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "a9f4d3383d8ab136",
+ "passed": true,
+ "only in simulation": true,
+ "limits": {
+  "rover": {
+   "top_speed": 0.5,
+   "push": 0.3,
+   "brake": 0.6,
+   "delay": 0.2,
+   "step": 0.1,
+   "front_brake": 1.5,
+   "gap_error": 0.03,
+   "speed_error": 0.03,
+   "keep": 0.02
+  },
+  "car": {
+   "top_speed": 14.0,
+   "push": 3.0,
+   "brake": 5.0,
+   "delay": 0.2,
+   "step": 0.1,
+   "front_brake": 8.0,
+   "gap_error": 0.2,
+   "speed_error": 0.3,
+   "keep": 0.2
+  }
+ },
+ "with the shield": {
+  "situations": 22488,
+  "drove into something": 0,
+  "true rate below, with 95 % confidence": 0.00013320583176002501,
+  "by machine": {
+   "rover": "0 of 10778",
+   "long rover": "0 of 5138",
+   "car": "0 of 6572"
+  }
+ },
+ "without": {
+  "situations": 33009,
+  "drove into something": 17435,
+  "true rate below, with 95 % confidence": 0.5327219623371071,
+  "by machine": {
+   "rover": "9956 of 16412",
+   "long rover": "5101 of 7977",
+   "car": "2378 of 8620"
+  }
+ }
+}
