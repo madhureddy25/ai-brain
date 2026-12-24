@@ -81,9 +81,9 @@ One line each way, over a serial cable at 115,200 baud.
 | `!` | computer | off at once |
 | `#on`, `#off`, `#fault`, `#hello`, `#key` | box | what has happened |
 
-The box asks every 25 ms. 70 ms after a question it switches off, unless the right answer has come; the counter runs in an interrupt, whatever the rest of its program does. A question is never repeated, also not after a restart, so an old answer is worth nothing. If its program hangs, the chip restarts after about 30 ms, and a restart means off. Before it gives power, it tests each relay for welded contacts.
+The box asks every 20 ms. 85 ms after a question it switches off, unless the right answer has come; the counter runs in an interrupt, whatever the rest of its program does. The answer to the next question has to be there before that, so the whole way there and back may take 65 ms. A question is never repeated, also not after a restart, so an old answer is worth nothing. If its program hangs, the chip restarts after about 30 ms, and a restart means off. Before it gives power, it tests each relay for welded contacts.
 
-The service answers only while the state is `run`, or while a softer stop lets an open action finish.
+The service answers only while the state is `run`, or while a softer stop lets an open action finish. It answers without waiting for its lock, because the lock is held during writes to the disk, and a slow disk must not look like a dead computer. Two rules keep that safe: a `kill` takes the power away before it waits for the lock itself, and if nobody has got the lock for half a second, there are no right answers any more.
 
 ## Log
 

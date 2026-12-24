@@ -4,7 +4,7 @@ An AI may drive a rover, a robot or a car in a simulator, and the brain keeps th
 
 1. **A person says yes** before the drive begins.
 2. **The shield** decides ten times a second what really goes to the motors. The AI only wishes.
-3. **STOP** brakes the machine, and says "stopped" only when it stands. With a stop box, the power is cut as well.
+3. **STOP** brakes the machine, and says "stopped" only when it stands. With a stop box, the motors lose their power as well.
 
 **Read this first.** Everything here was tested in simulators and on a simulated chip, never on a real machine. It is not a certified safety device. Do not use it where a failure could hurt somebody. Begin with a small rover, wheels in the air.
 
@@ -50,9 +50,11 @@ Two mistakes that were made here, so that you do not have to repeat them. The br
 
 ## The stop box
 
-A small chip with two relays between the battery and the motors. About 40 times a second it asks the stop service a question that nobody can guess. Only as long as the right answer comes, the motors have power. After a STOP, a dead computer, a pulled cable, a red button or a mistake in its own program, the relays open. After that the motors stay off until a person presses the green button **and** the stop service runs again, which takes both keys.
+A small chip with two relays between the battery and the motors. About 50 times a second it asks the stop service a question that nobody can guess. Only as long as the right answer comes, the motors have power. After a STOP, a dead computer, a pulled cable, a red button or a mistake in its own program, the relays open. After that the motors stay off until a person presses the green button **and** the stop service runs again, which takes both keys.
 
-On the simulated chip the motors were without power within 90 ms every time; the numbers are in [SAFETY_CASE.md](SAFETY_CASE.md). **The plan asks for less than 100 ms on real hardware. That is not shown until somebody builds the box and measures it.**
+On the simulated chip the motors were without power within 100 ms every time, and within about 30 ms after a STOP; the numbers are in [SAFETY_CASE.md](SAFETY_CASE.md). **The plan asks for less than 100 ms on real hardware. That is not shown until somebody builds the box and measures it.**
+
+**What a STOP does to a machine with this box.** *Kill now* cuts the power at once. Nothing brakes with the motors any more, so the machine rolls out. Measure how far. If that is too far, it needs a brake that closes by itself when the power is gone. With *finish, then stop* the machine brakes with its motors first, and the power goes when it stands.
 
 ### Parts (about 25 to 40 euros)
 
@@ -125,6 +127,10 @@ python -m aibrain box check --port COM5 --times 20
 ```
 
 It stops 20 times and writes down how long each one took, from pressing STOP until the box said that its relays are open. Below 100 ms, the hardware gate of the plan is passed for your machine. Please keep `stopbox-times.json`.
+
+### If it switches off for no reason
+
+The box takes a computer that does not answer for 65 ms for a dead one. That is meant to be strict. On the computer used for testing it ran without a false stop while all cores were busy, but not while twice as many programs as cores were fighting for them. What helps: give the cable program and the stop service a higher priority (Linux: `sudo renice -10 -p NUMBER`; Windows: Task Manager > Details > Set priority > High), use a USB cable without a hub, and do not let a big simulator run on the computer that drives the machine.
 
 ### What the box says when something is wrong
 
