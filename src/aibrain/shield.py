@@ -185,6 +185,7 @@ class CourseShield:
         self.x, self.body, self.slope = limits, tuple(body), slope
         n = max(1, math.ceil(limits.delay / limits.step - 1e-9))
         self.on_way = deque([(limits.push, 0.0)] * n, maxlen=n)     # commands that may not have arrived yet
+        self.spins = deque([0.0] * n, maxlen=n)                     # and turns on the spot, in rad/s
 
     def _own(self, speed: float, push: float, t: float = math.inf) -> float:
         """How far we get in t seconds, at worst, if we push for one more step and then brake."""
@@ -210,7 +211,7 @@ class CourseShield:
         total, end, here = self._own(speed, push), self._stands(speed, push), self._own(speed, push, x.delay)
         n = max(1, math.ceil(end / x.step - 1e-9))
         bends = [b for _, b in self.on_way]
-        astray = min(2.0, self.slope + (max(bends) - min(bends)) * here + abs(bend - last) * here / 4)
+        astray = min(2.0, self.slope + (max(bends) - min(bends)) * here + abs(bend - last) * here / 4 + max(abs(s) for s in self.spins) * x.delay)
         spare = x.gap_error + x.keep + astray * total
         starts = [(w, *_along(w, last)) for w in ((0.0, here / 2, here) if abs(bend - last) * here > 1e-6 else (0.0,))]    # the new bend may begin anywhere here
         back, wide, far = min(o for o, _ in self.body), max(h for _, h in self.body), max(abs(o) + h for o, h in self.body)
@@ -286,4 +287,18 @@ class CourseShield:
                     lo, hi = (mid, hi) if self._spare(speed, mid, room) >= 0 else (lo, mid)
                 out = (lo, float(bend), "shield")
         self.on_way.append(out[:2])
+        self.spins.append(0.0)
         return out
+
+    def spot(self, rate: float, speed: float, things: Iterable[Thing] | None) -> float:
+        """Turning on the spot, in rad/s, for a machine that can do that. Ask after `allow`, in the same step. Only while it stands
+        and nothing is on its way that would move it. If the machine is not round, its corners need room as well."""
+        x, ring = self.x, max(abs(o) for o, _ in self.body)
+        if things is None or not math.isfinite(rate) or speed > x.speed_error + 0.02 or any(p > 0 for p, _ in self.on_way):
+            return 0.0
+        if ring > 0:
+            ring += max(h for _, h in self.body) + x.gap_error + x.keep
+            if any(math.hypot(t.x, t.y) <= ring + t.r + t.long + (t.any + t.speed) * (x.delay + x.step) for t in things):
+                return 0.0
+        self.spins[-1] = rate
+        return rate
