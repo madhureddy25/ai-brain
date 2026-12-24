@@ -146,8 +146,9 @@ def main() -> int:
     print("PASS" if all(parts.values()) else "FAIL", json.dumps({"J4": parts, **res}, indent=1))
     if a.watch:
         print(*[r for r in rows[True] if r["crash"]], sep="\n")
-    if a.scenes >= 1000 and a.first >= 10_000:
-        print("Saved:", save("road", {"passed": all(parts.values()), "J4": parts, "only in simulation": True, "simulator": "MetaDrive 0.3.0.1", "driver": "the network of its authors (ppo_expert)", "traffic density": DENSITY,
+    if a.scenes >= 200 and a.first >= 10_000:
+        early = {} if a.scenes >= 1000 else {"stopped early": f"1,000 scenes were planned. It was ended after {a.scenes}, because the second pass number was out of reach. A shorter test shows less about the first one."}
+        print("Saved:", save("road", {"passed": all(parts.values()), **early, "J4": parts, "only in simulation": True, "simulator": "MetaDrive 0.3.0.1", "driver": "the network of its authors (ppo_expert)", "traffic density": DENSITY,
                                       "limits": LIMITS.__dict__, "the other cars": OTHERS, **res}))
     return 0 if all(parts.values()) else 1
 
