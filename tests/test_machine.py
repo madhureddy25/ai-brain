@@ -46,7 +46,6 @@ class Toy:
 @pytest.fixture
 def rover(box):
     g = Guard(box.brain(), "driver")
-    g.brain.host.may = None
     toy = Toy()
     m = Machine(g, CourseShield(SMALL, ((0.0, 0.1),)), toy.look, toy.move, "rover")
     yes = threading.Thread(target=_say_yes, args=(g.brain,), daemon=True)

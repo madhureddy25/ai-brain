@@ -80,7 +80,7 @@ def wait_for(test, seconds: float = 15.0, step: float = 0.002):
     return test()
 
 
-def spread(xs: list[float], digits: int = 2) -> dict:
+def spread(xs: list[float], digits: int | None = 2) -> dict:
     s = sorted(xs)
     if not s:
         return {"n": 0}
@@ -110,9 +110,10 @@ def machine() -> dict:
 
 
 def kept(name: str, part: str, work: Callable[[], Any]) -> Any:
-    """For long measurements in parts. A part that is done is kept, but only for exactly this code and these test programs.
+    """For long measurements in parts. A part that is done is kept, but only for exactly this code, these test programs and this network.
     So a measurement can be stopped with Ctrl+C and started again."""
-    tests = b"".join(p.read_bytes() for p in sorted((ROOT / "bench").rglob("*.py")))
+    parts = [p for d in ("bench", "machines") for p in (ROOT / d).rglob("*") if p.suffix in (".py", ".npz", ".c", ".ino") and RESULTS not in p.parents]
+    tests = b"".join(p.read_bytes() for p in sorted(parts))
     f = RESULTS / "work" / f"{name}-{sha(canon(measure()) + tests)[:16]}" / f"{part}.json"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)

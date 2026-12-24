@@ -12,6 +12,7 @@ import mujoco
 import numpy as np
 
 ROOM, OWN, RAYS, WALK = 7.5, 0.20, 120, 1.6
+ANGLES = np.arange(RAYS) * 2 * math.pi / RAYS               # the directions of the laser scanner, to the left
 DT = 0.005
 
 
@@ -72,8 +73,7 @@ class World:
         mujoco.mj_forward(self.m, self.d)
         for _ in range(40):
             mujoco.mj_step(self.m, self.d)                                                   # settle on the wheels
-        ang = np.arange(RAYS) * 2 * math.pi / RAYS
-        self.angles, self._rays = ang, np.stack([np.cos(ang), np.sin(ang), np.zeros(RAYS)], 1)
+        self.angles, self._rays = ANGLES, np.stack([np.cos(ANGLES), np.sin(ANGLES), np.zeros(RAYS)], 1)
 
     # ---- where things are
     def pose(self) -> tuple[float, float, float]:
