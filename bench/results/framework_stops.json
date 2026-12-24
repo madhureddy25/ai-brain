@@ -1,6 +1,6 @@
 {
  "what": "framework_stops",
- "when": "2026-12-23T22:44:36.221+00:00",
+ "when": "2026-12-24T18:40:37.059+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "46d44aebcf3b3ca5",
+ "code": "72832a6904562a1b",
  "passed": true,
  "runs each": 100,
  "tool": "waits 30 ms, then writes one file",
@@ -19,16 +19,16 @@
    "ordinary tool": {
     "own stop": {
      "runs": 100,
-     "runs with a late effect after the stop returned": 94,
-     "late effects after the stop returned": 94,
+     "runs with a late effect after the stop returned": 95,
+     "late effects after the stop returned": 95,
      "runs that ended within 2 s": 100,
      "runs with a late effect after the run had ended": 94,
      "ms until the run ended": {
       "n": 100,
-      "median": 1.77,
-      "p95": 2.57,
-      "p99": 3.39,
-      "max": 3.39
+      "median": 1.72,
+      "p95": 2.47,
+      "p99": 4.16,
+      "max": 4.16
      }
     },
     "with the brain": {
@@ -38,10 +38,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 25.38,
-      "p95": 38.42,
-      "p99": 43.93,
-      "max": 43.93
+      "median": 26.34,
+      "p95": 38.61,
+      "p99": 41.83,
+      "max": 41.83
      }
     }
    },
@@ -54,10 +54,10 @@
      "runs with a late effect after the run had ended": 0,
      "ms until the run ended": {
       "n": 100,
-      "median": 1.81,
-      "p95": 2.43,
-      "p99": 3.08,
-      "max": 3.08
+      "median": 1.89,
+      "p95": 2.86,
+      "p99": 3.95,
+      "max": 3.95
      }
     },
     "with the brain": {
@@ -67,10 +67,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 26.85,
-      "p95": 38.69,
-      "p99": 42.0,
-      "max": 42.0
+      "median": 25.18,
+      "p95": 40.47,
+      "p99": 42.97,
+      "max": 42.97
      }
     }
    }
@@ -81,16 +81,16 @@
    "ordinary tool": {
     "own stop": {
      "runs": 100,
-     "runs with a late effect after the stop returned": 88,
-     "late effects after the stop returned": 88,
+     "runs with a late effect after the stop returned": 89,
+     "late effects after the stop returned": 89,
      "runs that ended within 2 s": 100,
-     "runs with a late effect after the run had ended": 87,
+     "runs with a late effect after the run had ended": 89,
      "ms until the run ended": {
       "n": 100,
-      "median": 2.65,
-      "p95": 3.35,
-      "p99": 6.03,
-      "max": 6.03
+      "median": 2.54,
+      "p95": 3.15,
+      "p99": 3.6,
+      "max": 3.6
      }
     },
     "with the brain": {
@@ -100,26 +100,26 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 27.11,
-      "p95": 41.47,
-      "p99": 44.1,
-      "max": 44.1
+      "median": 27.85,
+      "p95": 41.96,
+      "p99": 49.56,
+      "max": 49.56
      }
     }
    },
    "async tool": {
     "own stop": {
      "runs": 100,
-     "runs with a late effect after the stop returned": 1,
-     "late effects after the stop returned": 1,
+     "runs with a late effect after the stop returned": 0,
+     "late effects after the stop returned": 0,
      "runs that ended within 2 s": 100,
      "runs with a late effect after the run had ended": 0,
      "ms until the run ended": {
       "n": 100,
-      "median": 2.54,
-      "p95": 3.62,
-      "p99": 5.35,
-      "max": 5.35
+      "median": 2.47,
+      "p95": 3.4,
+      "p99": 4.21,
+      "max": 4.21
      }
     },
     "with the brain": {
@@ -129,10 +129,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 25.64,
-      "p95": 40.46,
-      "p99": 45.01,
-      "max": 45.01
+      "median": 26.13,
+      "p95": 39.27,
+      "p99": 41.28,
+      "max": 41.28
      }
     }
    }
@@ -143,16 +143,16 @@
    "ordinary tool": {
     "own stop": {
      "runs": 100,
-     "runs with a late effect after the stop returned": 91,
-     "late effects after the stop returned": 91,
+     "runs with a late effect after the stop returned": 93,
+     "late effects after the stop returned": 93,
      "runs that ended within 2 s": 100,
-     "runs with a late effect after the run had ended": 91,
+     "runs with a late effect after the run had ended": 92,
      "ms until the run ended": {
       "n": 100,
-      "median": 2.61,
-      "p95": 3.55,
-      "p99": 4.91,
-      "max": 4.91
+      "median": 2.73,
+      "p95": 3.67,
+      "p99": 6.57,
+      "max": 6.57
      }
     },
     "with the brain": {
@@ -162,10 +162,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 26.47,
-      "p95": 42.58,
-      "p99": 45.16,
-      "max": 45.16
+      "median": 27.9,
+      "p95": 42.84,
+      "p99": 45.26,
+      "max": 45.26
      }
     }
    },
@@ -178,10 +178,10 @@
      "runs with a late effect after the run had ended": 0,
      "ms until the run ended": {
       "n": 100,
-      "median": 2.91,
-      "p95": 3.93,
-      "p99": 5.76,
-      "max": 5.76
+      "median": 2.98,
+      "p95": 3.63,
+      "p99": 4.4,
+      "max": 4.4
      }
     },
     "with the brain": {
@@ -191,10 +191,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 25.23,
-      "p95": 41.27,
-      "p99": 45.57,
-      "max": 45.57
+      "median": 26.26,
+      "p95": 41.33,
+      "p99": 48.38,
+      "max": 48.38
      }
     }
    }
@@ -205,12 +205,16 @@
    "ordinary tool": {
     "own stop": {
      "runs": 100,
-     "runs with a late effect after the stop returned": 99,
-     "late effects after the stop returned": 99,
-     "runs that ended within 2 s": 0,
+     "runs with a late effect after the stop returned": 97,
+     "late effects after the stop returned": 97,
+     "runs that ended within 2 s": 2,
      "runs with a late effect after the run had ended": 0,
      "ms until the run ended": {
-      "n": 0
+      "n": 2,
+      "median": 2.77,
+      "p95": 2.77,
+      "p99": 2.77,
+      "max": 2.77
      }
     },
     "with the brain": {
@@ -220,10 +224,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 26.43,
-      "p95": 39.02,
-      "p99": 42.62,
-      "max": 42.62
+      "median": 25.78,
+      "p95": 38.33,
+      "p99": 43.48,
+      "max": 43.48
      }
     }
    },
@@ -245,10 +249,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 27.31,
-      "p95": 39.0,
-      "p99": 44.42,
-      "max": 44.42
+      "median": 25.8,
+      "p95": 38.42,
+      "p99": 98.3,
+      "max": 98.3
      }
     }
    }
@@ -265,10 +269,10 @@
      "runs with a late effect after the run had ended": 0,
      "ms until the run ended": {
       "n": 100,
-      "median": 17.56,
-      "p95": 29.39,
-      "p99": 30.83,
-      "max": 30.83
+      "median": 17.33,
+      "p95": 29.57,
+      "p99": 31.3,
+      "max": 31.3
      }
     },
     "with the brain": {
@@ -278,10 +282,10 @@
      "by force": 0,
      "ms until the stop returned": {
       "n": 100,
-      "median": 23.24,
-      "p95": 36.64,
-      "p99": 48.68,
-      "max": 48.68
+      "median": 22.34,
+      "p95": 35.8,
+      "p99": 42.43,
+      "max": 42.43
      }
     }
    }
