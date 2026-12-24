@@ -17,7 +17,14 @@ pytestmark = pytest.mark.skipif(IS_WIN or test_cage() == "none", reason="needs t
 
 
 def files(box):
-    return sorted((p.name, p.stat().st_mtime_ns) for p in box.project.rglob("*") if p.is_file())
+    out = []
+    for p in box.project.rglob("*"):
+        try:
+            if p.is_file():
+                out.append((p.name, p.stat().st_mtime_ns))
+        except FileNotFoundError:                   # written under another name first, and just renamed
+            pass
+    return sorted(out)
 
 
 def ours(mark):
