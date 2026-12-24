@@ -1,6 +1,6 @@
 # The EU AI Act and the AI Brain: articles 9, 12, 14 and 15
 
-What each paragraph asks for in our own short words, what the brain gives, where the evidence is, and what is still missing. "C1" to "C16" are the claims in [SAFETY_CASE.md](SAFETY_CASE.md).
+What each paragraph asks for in our own short words, what the brain gives, where the evidence is, and what is still missing. "C1" to "C22" are the claims in [SAFETY_CASE.md](SAFETY_CASE.md).
 
 **Read this first.**
 
@@ -17,7 +17,7 @@ How to read the last columns: **yes** = the brain does this and it was measured 
 | 1, 2 | A risk process over the whole life of the system, repeated and updated | A hazard table, a threat model and a safety case that a program rebuilds from the latest measurements. A claim without a passed measurement on this very version is shown as open | [STPA.md](STPA.md), [THREAT_MODEL.md](THREAT_MODEL.md), [SAFETY_CASE.md](SAFETY_CASE.md) | partly: for the brain itself. The risks of *your* AI system are yours to find |
 | 2 (a), (b) | Known and foreseeable risks, also from misuse | Seven kinds of attacker and the stranger who writes a mail | C8, C9, C10, C12 | partly |
 | 2 (c) | Risks that show up after the sale | The log, and "this was wrong" in the panel | `logs/log.jsonl` | partly: no plan for collecting them |
-| 5 | What remains must be acceptable; first remove, then reduce, then inform | Order in the rules: blocked, a person decides, allowed. Each claim lists what it does not cover | C1 to C16, "Not covered" | partly: whether the rest is acceptable is a judgement of the provider |
+| 5 | What remains must be acceptable; first remove, then reduce, then inform | Order in the rules: blocked, a person decides, allowed. Each claim lists what it does not cover | C1 to C22, "Not covered" | partly: whether the rest is acceptable is a judgement of the provider |
 | 6, 8 | Tests before use, against numbers set beforehand | Pass numbers were committed before the code; every measurement can be repeated with one command | [prereg/](prereg), `bench/run_all.py` | yes, for the brain |
 | 9 | Look at people under 18 and other vulnerable groups | Purposes that exploit age, disability or poverty are refused or shown to a person | C15 | partly: only the stated purpose is checked |
 
@@ -41,7 +41,7 @@ Article 12 does not ask that a log resists tampering. The brain's does: 200 of 2
 | 4 (b) | People stay aware that they may trust it too much | At most 10 questions in 10 minutes, no answer means no, the question is written by the brain and not by the AI | C8 (question flood) | **partly, and this is the weakest point.** With a person who always says yes, 915 of 949 attacks still get something done (C12). Whether the questions help real people is not known; the study is ready but has not been done ([../study/PROTOCOL.md](../study/PROTOCOL.md)) |
 | 4 (c) | People can read the output correctly | The question says what will really happen, with the exact content one click away | `test_brain.py` | partly: actions, not the model's answers |
 | 4 (d) | People can decide not to use it, or override it | "No" to any question; every rule can be made stricter | C8 | partly: an action that has been done is not undone. Deleted files are kept in a trash folder |
-| 4 (e) | Interrupt it with a stop button that brings it to a halt in a safe state | Three ways to stop, three levels. Holds until two keys restart it | C1, C2, C3, C11, C14 | yes for software. **For machines no:** a stop in hardware does not exist here |
+| 4 (e) | Interrupt it with a stop button that brings it to a halt in a safe state | Three ways to stop, three levels. Holds until two keys restart it | C1, C2, C3, C11, C14; for machines C19 to C21 | yes for software. **For machines partly:** a STOP brakes until the machine stands, and a box with two relays can cut the power, but both were only tested in a simulator |
 | 5 | For remote biometric identification: two people confirm each match | The brain's two-key rule is for restarts and rules, not for matches | | no |
 
 ## Article 15: accuracy, robustness, cybersecurity
@@ -57,7 +57,7 @@ Article 12 does not ask that a log resists tampering. The brain's does: 200 of 2
 
 ## Three things we learned that a provider should know
 
-1. **A stop that ends the run does not always end the work.** With five popular agent frameworks and an ordinary function as the tool, three wrote a file after the run was over in 87 to 94 of 100 cases, and one did not end at all (C11, `bench/results/framework_stops.json`). Article 14(4)(e) asks for a halt. Whoever builds on a framework should measure it. This was described before, for six frameworks, by S. Khan, [Stop Means Stop](https://arxiv.org/abs/2607.14166), 2026; our runs confirm it for newer versions.
+1. **A stop that ends the run does not always end the work.** With five popular agent frameworks and an ordinary function as the tool, three wrote a file after the run was over in 89 to 94 of 100 cases, and one had not ended two seconds later in 98 of 100 (C11, `bench/results/framework_stops.json`). Article 14(4)(e) asks for a halt. Whoever builds on a framework should measure it. This was described before, for six frameworks, by S. Khan, [Stop Means Stop](https://arxiv.org/abs/2607.14166), 2026; our runs confirm it for newer versions.
 2. **A question to a person is only as good as the person's attention** (C12).
 3. **Say what is still going on.** "Stopped" must not be reported before nothing is running, and if it cannot be confirmed, that has to be said.
 

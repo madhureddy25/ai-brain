@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-24T05:53:06.677972</dc:date>
+    <dc:date>2026-12-25T00:40:39.983903</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -41,7 +41,7 @@ L 5.6754 107.48214
 Q 5.6754 111.7233 9.89388 111.7233 
 L 9.89388 111.7233 
 z
-" clip-path="url(#p974744448b)" style="fill: none; stroke-dasharray: 4,3; stroke-dashoffset: 0; stroke: #6a7683; stroke-linejoin: miter"/>
+" clip-path="url(#p66544c568f)" style="fill: none; stroke-dasharray: 4,3; stroke-dashoffset: 0; stroke: #6a7683; stroke-linejoin: miter"/>
    </g>
    <g id="patch_3">
     <path d="M 20.44008 97.5861 
@@ -54,7 +54,7 @@ Q 16.2216 37.503 16.2216 41.74416
 L 16.2216 93.34494 
 Q 16.2216 97.5861 20.44008 97.5861 
 z
-" clip-path="url(#p974744448b)" style="fill: #eef1f4; stroke: #5b6b7b; stroke-width: 1.1; stroke-linejoin: miter"/>
+" clip-path="url(#p66544c568f)" style="fill: #eef1f4; stroke: #5b6b7b; stroke-width: 1.1; stroke-linejoin: miter"/>
    </g>
    <g id="patch_4">
     <path d="M 139.96368 111.7233 
@@ -67,7 +67,7 @@ Q 135.7452 23.3658 135.7452 27.60696
 L 135.7452 107.48214 
 Q 135.7452 111.7233 139.96368 111.7233 
 z
-" clip-path="url(#p974744448b)" style="fill: #eaf0f8; stroke: #2d5c9e; stroke-width: 1.1; stroke-linejoin: miter"/>
+" clip-path="url(#p66544c568f)" style="fill: #eaf0f8; stroke: #2d5c9e; stroke-width: 1.1; stroke-linejoin: miter"/>
    </g>
    <g id="patch_5">
     <path d="M 270.03348 111.7233 
@@ -80,7 +80,7 @@ Q 265.815 23.3658 265.815 27.60696
 L 265.815 107.48214 
 Q 265.815 111.7233 270.03348 111.7233 
 z
-" clip-path="url(#p974744448b)" style="fill: #f9ecea; stroke: #b3392f; stroke-width: 1.1; stroke-linejoin: miter"/>
+" clip-path="url(#p66544c568f)" style="fill: #f9ecea; stroke: #b3392f; stroke-width: 1.1; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
     <text style="font-size: 8px; font-family: 'Carlito', 'Calibri', 'DejaVu Sans'; fill: #6a7683" transform="translate(6.806025 126.46748)">cage: no network, no files,</text>
@@ -191,7 +191,7 @@ z
   </g>
  </g>
  <defs>
-  <clipPath id="p974744448b">
+  <clipPath id="p66544c568f">
    <rect x="2.16" y="2.16" width="351.54" height="141.372"/>
   </clipPath>
  </defs>

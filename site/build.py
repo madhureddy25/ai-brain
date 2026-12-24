@@ -52,7 +52,7 @@ def frameworks(path: Path) -> str:
     for name, f in r["frameworks"].items():
         o, b = f["ordinary tool"]["own stop"], f["ordinary tool"]["with the brain"]
         n, late = o["runs that ended within 2 s"], o["runs with a late effect after the run had ended"]
-        own = f"<span class={'bad' if late else 'good'}>{late} of {n}</span>" if n else "<span class=bad>the run did not end within 2 s</span>"
+        own = f"<span class={'bad' if late else 'good'}>{late} of {n}</span>" if 2 * n > o["runs"] else f"<span class=bad>the run did not end within 2 s in {o['runs'] - n} of {o['runs']}</span>"
         lines.append(f"<tr><td>{E(name)}</td><td>{E(f['its own way to stop'])}</td><td class=n>{own}</td>"
                      f"<td class=n><span class=good>{b['runs with a late effect after the stop returned']} of {b['runs']}</span></td></tr>")
     return ("<h2>Does the stop of an agent framework really stop?</h2><p>A scripted model asks for the same tool again and again. The tool is an ordinary Python function that waits 30 ms and then writes one "

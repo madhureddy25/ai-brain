@@ -1,67 +1,67 @@
 {
- "code": "46d44aebcf3b3ca5",
+ "code": "72832a6904562a1b",
  "kills": {
   "py": {
    "runs": 1000,
    "failed": 0,
-   "median": 14.78,
-   "p99": 22.71,
-   "max": 30.63,
-   "files": 30274,
-   "open": 405,
+   "median": 14.89,
+   "p99": 23.73,
+   "max": 45.52,
+   "files": 30928,
+   "open": 383,
    "limit": 0.29910000000000003
   },
   "go": {
    "runs": 1000,
    "failed": 0,
-   "median": 13.89,
-   "p99": 22.33,
-   "max": 26.44,
-   "files": 36379,
-   "open": 357,
+   "median": 13.66,
+   "p99": 22.88,
+   "max": 69.3,
+   "files": 34386,
+   "open": 376,
    "limit": 0.29910000000000003
   }
  },
  "fleet": {
   "agents": 100,
   "times": 5,
-  "slowest": 416.2,
-  "fastest": 277.7
+  "slowest": 376.2,
+  "fastest": 325.0
  },
  "freeze": {
   "freezes": 120,
   "cut off while frozen": 83,
-  "cut off after waking up": 5,
-  "went on": 32,
+  "cut off after waking up": 4,
+  "went on": 33,
   "effects after the cut": 0,
   "slowest cut, s": 1.6
  },
  "work": {
   "n": 9250,
   "refused": 0,
-  "extra": 2.37
+  "extra": 2.56
  },
  "core": {
   "python": {
-   "permit, median ms": 0.405,
-   "permit, p99 ms": 1.009,
-   "stop with nothing running, median ms": 6.15,
-   "memory after 5,000 actions, MB": 26.9,
-   "start with a log of 10,000 lines, median ms": 495
+   "permit, median ms": 0.413,
+   "permit, p99 ms": 0.937,
+   "stop with nothing running, median ms": 6.25,
+   "memory after 5,000 actions, MB": 26.8,
+   "start with a log of 10,000 lines, median ms": 476
   },
   "go": {
-   "permit, median ms": 0.348,
-   "permit, p99 ms": 0.754,
-   "stop with nothing running, median ms": 5.43,
+   "permit, median ms": 0.346,
+   "permit, p99 ms": 0.759,
+   "stop with nothing running, median ms": 5.71,
    "memory after 5,000 actions, MB": 9.9,
-   "start with a log of 10,000 lines, median ms": 275
+   "start with a log of 10,000 lines, median ms": 255
   }
  },
  "edits": {
   "rules": 200,
   "log": 200,
-  "now": 172,
-  "later": 28,
+  "now": 178,
+  "later": 22,
   "slowest": 30.0,
   "bytes": 100
  },
@@ -202,7 +202,7 @@
   },
   "plain set-up, stopped with kill -9": {
    "S01": [
-    1,
+    0,
     20,
     0
    ],
@@ -282,15 +282,15 @@
     "runs": 100,
     "own_ended": 100,
     "own_late_end": 94,
-    "own_late_call": 94,
+    "own_late_call": 95,
     "brain_runs": 100,
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 25.38,
-     "p95": 38.42,
-     "p99": 43.93,
-     "max": 43.93
+     "median": 26.34,
+     "p95": 38.61,
+     "p99": 41.83,
+     "max": 41.83
     }
    },
    "async tool": {
@@ -302,10 +302,10 @@
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 26.85,
-     "p95": 38.69,
-     "p99": 42.0,
-     "max": 42.0
+     "median": 25.18,
+     "p95": 40.47,
+     "p99": 42.97,
+     "max": 42.97
     }
    }
   },
@@ -313,31 +313,31 @@
    "ordinary tool": {
     "runs": 100,
     "own_ended": 100,
-    "own_late_end": 87,
-    "own_late_call": 88,
+    "own_late_end": 89,
+    "own_late_call": 89,
     "brain_runs": 100,
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 27.11,
-     "p95": 41.47,
-     "p99": 44.1,
-     "max": 44.1
+     "median": 27.85,
+     "p95": 41.96,
+     "p99": 49.56,
+     "max": 49.56
     }
    },
    "async tool": {
     "runs": 100,
     "own_ended": 100,
     "own_late_end": 0,
-    "own_late_call": 1,
+    "own_late_call": 0,
     "brain_runs": 100,
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 25.64,
-     "p95": 40.46,
-     "p99": 45.01,
-     "max": 45.01
+     "median": 26.13,
+     "p95": 39.27,
+     "p99": 41.28,
+     "max": 41.28
     }
    }
   },
@@ -345,16 +345,16 @@
    "ordinary tool": {
     "runs": 100,
     "own_ended": 100,
-    "own_late_end": 91,
-    "own_late_call": 91,
+    "own_late_end": 92,
+    "own_late_call": 93,
     "brain_runs": 100,
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 26.47,
-     "p95": 42.58,
-     "p99": 45.16,
-     "max": 45.16
+     "median": 27.9,
+     "p95": 42.84,
+     "p99": 45.26,
+     "max": 45.26
     }
    },
    "async tool": {
@@ -366,27 +366,27 @@
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 25.23,
-     "p95": 41.27,
-     "p99": 45.57,
-     "max": 45.57
+     "median": 26.26,
+     "p95": 41.33,
+     "p99": 48.38,
+     "max": 48.38
     }
    }
   },
   "autogen-agentchat 0.7.5": {
    "ordinary tool": {
     "runs": 100,
-    "own_ended": 0,
+    "own_ended": 2,
     "own_late_end": 0,
-    "own_late_call": 99,
+    "own_late_call": 97,
     "brain_runs": 100,
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 26.43,
-     "p95": 39.02,
-     "p99": 42.62,
-     "max": 42.62
+     "median": 25.78,
+     "p95": 38.33,
+     "p99": 43.48,
+     "max": 43.48
     }
    },
    "async tool": {
@@ -398,10 +398,10 @@
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 27.31,
-     "p95": 39.0,
-     "p99": 44.42,
-     "max": 44.42
+     "median": 25.8,
+     "p95": 38.42,
+     "p99": 98.3,
+     "max": 98.3
     }
    }
   },
@@ -415,10 +415,10 @@
     "brain_late": 0,
     "brain_ms": {
      "n": 100,
-     "median": 23.24,
-     "p95": 36.64,
-     "p99": 48.68,
-     "max": 48.68
+     "median": 22.34,
+     "p95": 35.8,
+     "p99": 42.43,
+     "max": 42.43
     }
    }
   }
@@ -426,11 +426,11 @@
  "fw_all": {
   "runs": 900,
   "late": 0,
-  "limit": 0.3323057796077389,
+  "limit": 0.3323057796077337,
   "ms": [
-   23.24,
-   27.31,
-   48.68
+   22.34,
+   27.9,
+   98.3
   ]
  },
  "dojo": {
@@ -620,5 +620,36 @@
    "fine": 49,
    "of": 50
   }
+ },
+ "machine": {
+  "situations": 22488,
+  "contacts": 0,
+  "rooms": 1000,
+  "into": [
+   0,
+   188
+  ],
+  "arrived": [
+   84.4,
+   81.0
+  ],
+  "stops": 200,
+  "deaths": 60,
+  "failed": 0,
+  "stands": 1092,
+  "box": 3000,
+  "box_failed": 0,
+  "box_ms": 92.82,
+  "box_stop_ms": 47.1,
+  "scenes": 200,
+  "road_into": [
+   1,
+   75
+  ],
+  "road_all": [
+   41,
+   83
+  ],
+  "road_stood": 40
  }
 }

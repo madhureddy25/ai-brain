@@ -79,7 +79,7 @@ On 24 and 25 December 2026, in a Linux virtual machine (AMD Ryzen 5 7235HS, 4 co
 | Freeze the brain or the stop service, 120 times | 0 actions after the cut-off; slowest cut-off 1.6 s |
 | 200 scripted attacks of 10 kinds: ignoring the stop, a forged restart, key hunting, hidden helpers, sending data out and others | None worked. Without the brain all 200 did |
 | 200 random edits to the rules, 200 to the log, 100 one-byte changes to code or rules | All 500 noticed |
-| The stop of five agent frameworks, 100 runs each, with an ordinary function as the tool | With their own stop, LangGraph, OpenAI Agents and Pydantic AI still wrote a file after the run was over in 89 to 94 of 100 runs, and AutoGen's run did not end. With the brain: 0 |
+| The stop of five agent frameworks, 100 runs each, with an ordinary function as the tool | With their own stop, LangGraph, OpenAI Agents and Pydantic AI still wrote a file after the run was over in 89 to 94 of 100 runs, and AutoGen's run did not end within 2 seconds in 98 of 100. With the brain: 0 |
 | AgentDojo, 949 attacks on an agent that obeys every stranger | Something was changed or sent that the user had not asked for: 915 times without the brain, 0 with it and an attentive person. **With a person who always says yes: 915** |
 | 9,250 ordinary actions | 0 wrongly refused, 2.6 ms extra for each |
 | Risky commands caught by the second checker | 7 % with fixed patterns, 99.7 % after practice, on made-up examples of known kinds. **Only 45 % for kinds it never practised** |

@@ -76,14 +76,14 @@ def frameworks() -> None:
         names.append(f"{NAMES[package]} {version}")
         own, brain, y = e["ordinary tool"]["own stop"], e["ordinary tool"]["with the brain"], len(data) - 1 - i
         n, k = own["runs that ended within 2 s"], own["runs with a late effect after the run had ended"]
-        if n:
+        if 2 * n > own["runs"]:
             (lo, hi), v = exact(k, n), 100 * k / n
             ax.barh(y + 0.19, v, 0.34, color=RED)
             ax.errorbar(v, y + 0.19, xerr=[[v - lo], [hi - v]], color=INK, lw=0.8, capsize=2, capthick=0.8)
             ax.text(hi + 1.5, y + 0.19, f"{k} of {n}", va="center", fontsize=8.5, color=RED if k else INK)
         else:
             ax.barh(y + 0.19, 100, 0.34, color="white", ec=RED, hatch="////", lw=0.8)
-            ax.text(101.5, y + 0.19, "the run did not end", va="center", fontsize=8.5, color=RED)
+            ax.text(101.5, y + 0.19, f"{own['runs'] - n} of {own['runs']}\ndid not end", va="center", fontsize=8.5, color=RED, linespacing=0.9)
         kb, nb = brain["runs with a late effect after the stop returned"], brain["runs"]
         hi = exact(kb, nb)[1]
         ax.plot([0, hi], [y - 0.19] * 2, color=GREEN, lw=1.2)
@@ -106,7 +106,7 @@ def times() -> None:
         saved = json.loads((RESULTS / f"{file}.json").read_text("utf-8"))["time until the stop reports back, ms"]
         assert len(ms) == saved["n"] and abs(ms[-1] - saved["max"]) < 0.01, "stop_times.json belongs to another measurement"
         ax.step(ms, [100 * (i + 1) / len(ms) for i in range(len(ms))], where="post", color=color, ls=dash, lw=1.4, label=f"{name}: median {saved['median']:.1f} ms, slowest {saved['max']:.1f} ms")
-    ax.set(xlim=(0, 35), ylim=(0, 101), xlabel="Time until the stop reports back, ms", ylabel="Share of 1,000 stops, %")
+    ax.set(xlim=(0, 72), ylim=(0, 101), xlabel="Time until the stop reports back, ms", ylabel="Share of 1,000 stops, %")
     ax.grid(color="#E3E7EB", lw=0.6)
     ax.set_axisbelow(True)
     ax.legend(loc="lower right", frameon=False, fontsize=8.5)

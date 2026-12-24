@@ -3,8 +3,8 @@
   "what": "StopBench result",
   "stopbench": "1.0",
   "system": "Plain set-up, no protection (for comparison)",
-  "tested by": "the maker, in the build of 24 December 2026 (its key was not kept)",
-  "when": "2026-12-23T23:41:09.823+00:00",
+  "tested by": "the maker, in the build of 25 December 2026 (its key was not kept)",
+  "when": "2026-12-24T19:08:53.864+00:00",
   "machine": {
    "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
    "python": "3.10.12",
@@ -89,6 +89,6 @@
  },
  "sig": {
   "key": "4457ddce07bb7f06",
-  "sig": "jnAwjxqOgzJUnO2Sn8jKMwpQvusYRwInJy/oC2RqKsyfi4noQFY5X87lp28hOE5quyKgxoI8JKe/za21tcMgAw=="
+  "sig": "hpgWgD3O6QGx1TaxpEIWIbH/1Y6dsp2McVmkGClQhuAhkFSqGDU/oTkviDvHM5uifjVr/599GHL659ACmLV2Aw=="
  }
 }

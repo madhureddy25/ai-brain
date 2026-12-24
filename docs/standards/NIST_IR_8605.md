@@ -13,9 +13,9 @@ thank you for the draft. My comments are about one thing: how an agent is stoppe
 | Framework | Way to stop | Runs with a late effect |
 | --- | --- | --- |
 | LangGraph 1.2.25 | cancel the task that runs the graph | 94 of 100 |
-| OpenAI Agents SDK 0.29.0 | `result.cancel()` | 87 of 100 |
-| Pydantic AI 2.54.0 | cancellation token | 91 of 100 |
-| AutoGen 0.7.5 | cancellation token | the run did not end within 2 seconds in any of 100 runs (known, a fix is proposed) |
+| OpenAI Agents SDK 0.29.0 | `result.cancel()` | 89 of 100 |
+| Pydantic AI 2.54.0 | cancellation token | 92 of 100 |
+| AutoGen 0.7.5 | cancellation token | the run had not ended after 2 seconds in 98 of 100 (known, a fix is proposed) |
 | smolagents 1.26.1 | `agent.interrupt()` | 0 of 100 (it waits for the tool) |
 
 The same was described before me by S. Khan for six frameworks, together with a repair: "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives", arXiv:2607.14166 (2026). My runs confirm it for newer versions and add Pydantic AI, AutoGen and smolagents.
