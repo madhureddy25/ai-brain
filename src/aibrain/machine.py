@@ -49,7 +49,7 @@ class Machine:
         the AI may add a third number, how fast it would turn if it cannot go on, in rad/s, and `move` gets three."""
         x = shield.x
         self.guard, self.shield, self.look, self.move, self.fresh, self.spot = guard, shield, look, move, fresh, spot
-        self.rest = rest if rest is not None else x.delay + x.step + x.top_speed / x.brake + 0.5
+        self.rest = rest if rest is not None else x.delay + x.step + x.top_speed / x.brake + self._rolls() + 0.5
         if self.rest > REST:
             raise ValueError(f"This machine needs up to {self.rest:.1f} s until it stands, and a stop waits {REST:.0f} s at most before it ends the program that brakes.")
         self._wheel = threading.Lock()                      # one drive at a time
@@ -144,15 +144,19 @@ class Machine:
         else:
             self.move(push, bend)
 
+    def _rolls(self) -> float:
+        """The speed is only known so well. After the sensor has said "it stands", the machine may go on rolling for this long, in s."""
+        return (STANDS + 2 * self.shield.x.speed_error) / self.shield.x.brake
+
     def _stand(self) -> str:
         """Brakes until the machine stands. This needs nobody's permission."""
         x, began, since = self.shield.x, time.monotonic(), math.inf
-        rolls = (STANDS + 2 * x.speed_error) / x.brake      # the speed is only known so well: this long it may go on rolling
         while (now := time.monotonic()) - began < self.rest:
             seen = self._look()
             self._command(-x.brake, self.shield.on_way[-1][1], 0.0, seen)
-            since = min(since, now) if seen and seen.speed <= STANDS + x.speed_error else math.inf
-            if now - since >= rolls:
+            # what the sensor says before the first of these commands has arrived proves nothing: a push may still be on its way
+            since = min(since, now) if seen and now - began >= x.delay and seen.speed <= STANDS + x.speed_error else math.inf
+            if now - since >= self._rolls():
                 return f", stands after {now - began:.1f} s"
             time.sleep(x.step / 2)
         return ", but it could not be seen that it stands"

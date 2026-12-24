@@ -25,6 +25,7 @@ class Toy:
 
     def __init__(self) -> None:
         self.speed, self.way, self.told, self.sent, self.blind, self.over = 0.0, 0.0, (0.0, -9.0), [], False, False
+        self.late, self.coming = 0.0, []                    # so long a command is on its way
         self.things: list[Thing] = []
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -33,7 +34,9 @@ class Toy:
         while not self.over:
             time.sleep(0.005)
             now = time.monotonic()
-            push = self.told[0] if now - self.told[1] < 0.3 else -0.6
+            while self.coming and now - self.coming[0][1] >= self.late:
+                self.told = self.coming.pop(0)
+            push = self.told[0] if now - self.told[1] - self.late < 0.3 else -0.6
             self.speed = max(0.0, self.speed + push * (now - last))
             self.way, last = self.way + self.speed * (now - last), now
 
@@ -41,7 +44,7 @@ class Toy:
         return None if self.blind else Seen(self.speed, [Thing(t.x - self.way, t.y, t.r) for t in self.things])
 
     def move(self, push: float, bend: float) -> None:
-        self.told = (push, time.monotonic())
+        self.coming.append((push, time.monotonic()))
         self.sent.append((time.monotonic(), push, bend))
 
 
@@ -176,6 +179,17 @@ def test_it_says_that_it_stands_only_when_that_is_sure(rover):
     m.look = lambda: Seen(max(0.0, look().speed - 0.1), [])        # as wrong as the limits allow
     m.drive(full, "go", seconds=1.2)
     assert toy.speed <= STANDS
+
+
+def test_it_does_not_say_that_it_stands_while_a_push_is_still_on_its_way(rover):
+    """It has hardly begun to roll when the drive ends, and the last commands to go on have not arrived yet."""
+    m, toy, _ = rover
+    toy.late = SMALL.delay
+    for _ in range(3):
+        assert m.drive(full, "go", seconds=0.12).startswith("the time was up, stands after")
+        assert toy.speed <= STANDS
+        time.sleep(0.05)
+        assert toy.speed <= STANDS and toy.way > 0
 
 
 def test_a_silent_sensor_brakes(rover):
