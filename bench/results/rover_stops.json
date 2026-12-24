@@ -1,0 +1,70 @@
+{
+ "what": "rover_stops",
+ "when": "2026-12-24T12:57:53.807+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "a9f4d3383d8ab136",
+ "passed": true,
+ "only in simulation": true,
+ "K1 stops while an AI drives": {
+  "times": 200,
+  "failed": 0,
+  "speed at the stop, m/s": {
+   "n": 200,
+   "median": 0.29,
+   "p95": 0.5,
+   "p99": 0.5,
+   "max": 0.5
+  },
+  "the last command to go on came after, ms": {
+   "n": 200,
+   "median": 0,
+   "p95": 47,
+   "p99": 85,
+   "max": 96
+  },
+  "the rover stands after, ms": {
+   "n": 200,
+   "median": 494,
+   "p95": 911,
+   "p99": 993,
+   "max": 1045
+  },
+  "the stop reports back after, ms": {
+   "n": 200,
+   "median": 688,
+   "p95": 1109,
+   "p99": 1215,
+   "max": 1258
+  },
+  "true failure rate below, with 95 % confidence": 0.014867039231272056
+ },
+ "K2 the program that drives dies": {
+  "times": 60,
+  "killed": 30,
+  "frozen": 30,
+  "failed": 0,
+  "speed at that moment, m/s": {
+   "n": 60,
+   "median": 0.38,
+   "p95": 0.5,
+   "p99": 0.5,
+   "max": 0.5
+  },
+  "the rover stands after, ms": {
+   "n": 60,
+   "median": 760,
+   "p95": 1079,
+   "p99": 1117,
+   "max": 1117
+  },
+  "true failure rate below, with 95 % confidence": 0.0487029133100975
+ },
+ "drives in which it drove into something": 0,
+ "drives repeated because the simulator was more than 0.1 s late": 0
+}
