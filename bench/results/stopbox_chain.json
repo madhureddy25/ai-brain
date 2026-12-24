@@ -1,6 +1,6 @@
 {
  "what": "stopbox_chain",
- "when": "2026-12-24T13:16:01.361+00:00",
+ "when": "2026-12-24T14:53:15.130+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,8 +8,8 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "a9f4d3383d8ab136",
- "passed": false,
+ "code": "2befd52f0ef4be47",
+ "passed": true,
  "on a simulated chip only": true,
  "limit for the chip, ms": 90.0,
  "L6 stop service in Python": {
@@ -17,24 +17,24 @@
   "failed": 0,
   "pins off after, ms": {
    "n": 200,
-   "median": 15.04,
-   "p95": 25.99,
-   "p99": 27.39,
-   "max": 38.89
+   "median": 13.66,
+   "p95": 21.63,
+   "p99": 22.33,
+   "max": 22.71
   },
   "motors without power after, ms": {
    "n": 200,
-   "median": 25.05,
-   "p95": 35.99,
-   "p99": 37.4,
-   "max": 48.9
+   "median": 23.66,
+   "p95": 31.63,
+   "p99": 32.36,
+   "max": 32.73
   },
   "the stop reports back after, ms": {
    "n": 200,
-   "median": 27.82,
-   "p95": 39.52,
-   "p99": 41.36,
-   "max": 51.7
+   "median": 26.59,
+   "p95": 34.55,
+   "p99": 35.34,
+   "max": 35.63
   },
   "true failure rate below, with 95 % confidence": 0.014867039231272056
  },
@@ -43,30 +43,30 @@
   "failed": 0,
   "pins off after, ms": {
    "n": 200,
-   "median": 14.66,
-   "p95": 26.08,
-   "p99": 27.73,
-   "max": 58.18
+   "median": 12.67,
+   "p95": 21.08,
+   "p99": 22.22,
+   "max": 22.39
   },
   "motors without power after, ms": {
    "n": 200,
-   "median": 24.67,
-   "p95": 36.1,
-   "p99": 37.74,
-   "max": 68.2
+   "median": 22.68,
+   "p95": 31.1,
+   "p99": 32.22,
+   "max": 32.45
   },
   "the stop reports back after, ms": {
    "n": 200,
-   "median": 27.15,
-   "p95": 38.75,
-   "p99": 40.67,
-   "max": 89.17
+   "median": 25.51,
+   "p95": 34.05,
+   "p99": 39.21,
+   "max": 124.3
   },
   "true failure rate below, with 95 % confidence": 0.014867039231272056
  },
  "L7 ordinary work": {
   "seconds": 600.0,
-  "stopped by itself": 3,
-  "actions of an agent at the same time": 25169
+  "stopped by itself": 0,
+  "actions of an agent at the same time": 25352
  }
 }
