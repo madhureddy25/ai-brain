@@ -1,6 +1,6 @@
 {
  "what": "work",
- "when": "2026-12-23T22:08:31.361+00:00",
+ "when": "2026-12-24T18:03:08.046+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,26 +8,26 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "46d44aebcf3b3ca5",
+ "code": "72832a6904562a1b",
  "passed": true,
  "actions": 9250,
  "wrongly refused": 0,
  "wrong answers": 0,
  "ms per action, seen by the agent": {
   "n": 9250,
-  "median": 2.53,
-  "p95": 3.62,
-  "p99": 10.42,
-  "max": 56.81
+  "median": 2.72,
+  "p95": 4.03,
+  "p99": 10.43,
+  "max": 59.16
  },
- "extra ms per action (median)": 2.37,
- "actions per second": 355,
+ "extra ms per action (median)": 2.56,
+ "actions per second": 330,
  "memory of the brain, MB": [
-  32.4,
-  40.8
+  32.5,
+  40.9
  ],
  "memory of the stop service, MB": [
-  26.8,
-  26.8
+  27.0,
+  27.0
  ]
 }

@@ -1,6 +1,6 @@
 {
  "what": "fleet",
- "when": "2026-12-23T22:11:00.084+00:00",
+ "when": "2026-12-24T18:05:40.269+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "46d44aebcf3b3ca5",
+ "code": "72832a6904562a1b",
  "passed": true,
  "agents": 100,
  "times": 5,
@@ -20,13 +20,13 @@
   100
  ],
  "ms until the stop reports back": [
-  277.7,
-  325.9,
-  319.6,
-  416.2,
-  364.4
+  366.9,
+  325.0,
+  352.5,
+  366.4,
+  376.2
  ],
  "late effects": 0,
  "agents left alive": 0,
- "files written before the stops": 2266
+ "files written before the stops": 2225
 }

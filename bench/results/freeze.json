@@ -1,6 +1,6 @@
 {
  "what": "freeze",
- "when": "2026-12-23T22:13:21.788+00:00",
+ "when": "2026-12-24T18:07:57.753+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,12 +8,12 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "46d44aebcf3b3ca5",
+ "code": "72832a6904562a1b",
  "passed": true,
  "freezes": 120,
  "cut off while frozen": 83,
- "cut off after waking up": 5,
- "went on": 32,
+ "cut off after waking up": 4,
+ "went on": 33,
  "unclear": 0,
  "effects after the cut": 0,
  "slowest cut, s": 1.6,
