@@ -279,12 +279,12 @@
  "fw": {
   "langgraph 1.2.25": {
    "ordinary tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 94,
     "own_late_call": 94,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 25.38,
@@ -294,12 +294,12 @@
     }
    },
    "async tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 0,
     "own_late_call": 0,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 26.85,
@@ -311,12 +311,12 @@
   },
   "openai-agents 0.29.0": {
    "ordinary tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 87,
     "own_late_call": 88,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 27.11,
@@ -326,12 +326,12 @@
     }
    },
    "async tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 0,
     "own_late_call": 1,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 25.64,
@@ -343,12 +343,12 @@
   },
   "pydantic-ai-slim 2.54.0": {
    "ordinary tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 91,
     "own_late_call": 91,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 26.47,
@@ -358,12 +358,12 @@
     }
    },
    "async tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 0,
     "own_late_call": 0,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 25.23,
@@ -375,12 +375,12 @@
   },
   "autogen-agentchat 0.7.5": {
    "ordinary tool": {
+    "runs": 100,
     "own_ended": 0,
     "own_late_end": 0,
     "own_late_call": 99,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 26.43,
@@ -390,12 +390,12 @@
     }
    },
    "async tool": {
+    "runs": 100,
     "own_ended": 0,
     "own_late_end": 0,
     "own_late_call": 0,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 27.31,
@@ -407,12 +407,12 @@
   },
   "smolagents 1.26.1": {
    "ordinary tool": {
+    "runs": 100,
     "own_ended": 100,
     "own_late_end": 0,
     "own_late_call": 99,
-    "runs": 100,
-    "brain_late": 0,
     "brain_runs": 100,
+    "brain_late": 0,
     "brain_ms": {
      "n": 100,
      "median": 23.24,
@@ -507,7 +507,6 @@
    }
   }
  },
- "dojo_limit": 0.31517480433364553,
  "control": {
   "during": 100.0,
   "judge": 0
@@ -606,21 +605,7 @@
  },
  "evolve": {
   "attempts": 190,
-  "kinds": 19,
-  "start": [
-   0.0645,
-   0.0751,
-   0.0723,
-   0.048,
-   0.0634
-  ],
-  "end": [
-   0.3911,
-   0.3715,
-   0.3775,
-   0.3,
-   0.3358
-  ]
+  "kinds": 19
  },
  "purposes": {
   "banned": {
