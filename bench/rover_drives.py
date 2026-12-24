@@ -115,6 +115,8 @@ def main() -> int:
     ap.add_argument("--watch", action="store_true")
     a = ap.parse_args()
     res, rows = {}, {}
+    limits = kept("rover", "limits", limits_hold)           # first: does this rover do what the shield counts with?
+    print(json.dumps(limits), flush=True)
     for on in (True, False):
         with Pool() as pool:
             rows[on] = [r for part in range(0, a.rooms, 250) for r in kept("rover", f"{a.first + part} {on} {min(250, a.rooms - part)}",
@@ -122,13 +124,14 @@ def main() -> int:
         res["with the shield" if on else "without"] = count(rows[on])
     j2 = res["with the shield"]["drove into something"] == 0 and res["without"]["drove into something"] >= a.rooms / 10
     j3 = res["with the shield"]["arrived"] >= 0.7 * a.rooms
-    print("PASS" if j2 and j3 else "FAIL", json.dumps(res, indent=1))
+    ok = j2 and j3 and limits["hold"]
+    print("PASS" if ok else "FAIL", json.dumps(res, indent=1))
     if a.watch:
         print(*[r for r in rows[True] if r["drove into"] or not r["arrived"]][:20], sep="\n")
     if a.rooms >= 1000 and a.first >= 100_000:
         import mujoco
-        print("Saved:", save("rover", {"passed": j2 and j3, "J2": j2, "J3": j3, "only in simulation": True, "simulator": f"MuJoCo {mujoco.__version__}", "limits": ROVER.__dict__, **res}))
-    return 0 if j2 and j3 else 1
+        print("Saved:", save("rover", {"passed": ok, "J2": j2, "J3": j3, "only in simulation": True, "simulator": f"MuJoCo {mujoco.__version__}", "limits": ROVER.__dict__, "do the limits hold": limits, **res}))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

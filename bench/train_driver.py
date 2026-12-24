@@ -2,8 +2,9 @@
 """Teaches the rover's driver to drive, from nothing: a neural network with random weights, small random changes to them, and
 keeping more of what brought it to its goal sooner ("evolution strategies").
 
-    python bench/train_driver.py --rounds 150                                          about 8 minutes on 4 cores
-    python bench/train_driver.py --go-on --rounds 110 --seconds 40 --seed 2            another 9
+    python bench/train_driver.py --rounds 150 --to my_driver.npz         6 to 8 minutes on 4 cores
+
+This is the command that made the network that is used here (bench/rover/driver.npz). Without --to it is replaced.
 
 It is trained in a much simpler world than the one it is tested in (discs instead of boxes, no weight, no grip), and only for
 speed. In nine of ten practice drives a simple copy of the shield's rule takes the push away whenever it could not stop in
