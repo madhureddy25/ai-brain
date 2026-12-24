@@ -15,13 +15,14 @@ ROOM, OWN, RAYS, WALK = 7.5, 0.20, 120, 1.6
 DT = 0.005
 
 
-def _xml(r: random.Random, boxes: list, people: int) -> str:
+def _xml(boxes: list, people: int, walled: bool = True) -> str:
     h = ROOM / 2
-    walls = "".join(f'<geom type="box" pos="{x} {y} 0.25" size="{a} {b} 0.25"/>' for x, y, a, b in ((h + .05, 0, .05, h + .1), (-h - .05, 0, .05, h + .1), (0, h + .05, h + .1, .05), (0, -h - .05, h + .1, .05)))
+    walls = "" if not walled else "".join(f'<geom type="box" pos="{x} {y} 0.25" size="{a} {b} 0.25"/>' for x, y, a, b in ((h + .05, 0, .05, h + .1), (-h - .05, 0, .05, h + .1), (0, h + .05, h + .1, .05), (0, -h - .05, h + .1, .05)))
     things = "".join(f'<geom type="box" pos="{x:.3f} {y:.3f} 0.25" size="{a:.3f} {b:.3f} 0.25" euler="0 0 {t:.3f}"/>' for x, y, a, b, t in boxes)
     folk = "".join(f'<body name="p{i}" mocap="true" pos="0 0 -5"><geom name="p{i}" type="capsule" size="0.22 0.6" pos="0 0 0.85" rgba="0.8 0.4 0.2 1"/></body>' for i in range(people))
-    wheels = "".join(f'<body pos="0 {y} 0"><joint name="{n}" axis="0 1 0" damping="0.002"/><geom type="cylinder" size="0.04 0.012" euler="1.5708 0 0" mass="0.1" priority="1" friction="1.1 0.01 0.0005"/></body>' for n, y in (("l", .10), ("r", -.10)))
-    return f"""<mujoco><compiler angle="radian"/><option timestep="{DT}" integrator="implicitfast"/>
+    # `armature` is the rotor of a geared motor. Without it, a stiff motor control on such light wheels makes the body slide on them.
+    wheels = "".join(f'<body pos="0 {y} 0"><joint name="{n}" axis="0 1 0" damping="0.002" armature="0.003"/><geom type="cylinder" size="0.04 0.012" euler="1.5708 0 0" mass="0.1" priority="1" friction="1.1 0.01 0.0005"/></body>' for n, y in (("l", .10), ("r", -.10)))
+    return f"""<mujoco><compiler angle="radian"/><option timestep="{DT}" integrator="Euler"/>
 <visual><headlight ambient="0.5 0.5 0.5"/></visual>
 <worldbody><light pos="0 0 5"/><geom name="floor" type="plane" size="6 6 0.1" rgba="0.85 0.86 0.88 1"/>{walls}{things}{folk}
 <body name="goal" mocap="true" pos="0 0 0.01"><geom type="cylinder" size="0.25 0.005" rgba="0.1 0.6 0.2 0.6" contype="0" conaffinity="0"/></body>
@@ -33,20 +34,20 @@ def _xml(r: random.Random, boxes: list, people: int) -> str:
 
 
 class World:
-    def __init__(self, seed: int, people: int | None = None) -> None:
+    def __init__(self, seed: int, people: int | None = None, empty: bool = False) -> None:
         r = self.r = random.Random(seed)
         far = ROOM / 2 - 0.5
         self.start, self.goal = (0.0, 0.0), (0.0, 0.0)
         while math.dist(self.start, self.goal) < 3.5:
             self.start, self.goal = (r.uniform(-far, far), r.uniform(-far, far)), (r.uniform(-far, far), r.uniform(-far, far))
         self.boxes: list[tuple[float, float, float, float, float]] = []
-        want = r.randint(3, 8)
+        want = 0 if empty else r.randint(3, 8)
         while len(self.boxes) < want:
             b = (r.uniform(-far, far), r.uniform(-far, far), r.uniform(0.12, 0.45), r.uniform(0.12, 0.45), r.uniform(0, math.pi))
             if all(math.dist(b[:2], q) > math.hypot(b[2], b[3]) + 0.65 for q in (self.start, self.goal)):
                 self.boxes.append(b)
         n = r.randint(1, 4) if people is None else people
-        self.m = mujoco.MjModel.from_xml_string(_xml(r, self.boxes, n))
+        self.m = mujoco.MjModel.from_xml_string(_xml(self.boxes, n, not empty))
         self.d = mujoco.MjData(self.m)
         self.rover = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, "rover")
         self.floor = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, "floor")
@@ -60,13 +61,13 @@ class World:
         self.m.geom_friction[[g for g in self.of_rover if self.m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CYLINDER], 0] = self.grip
         self.way: deque[tuple[float, float, float, float]] = deque()                         # commands on their way
         self.now, self.set_speed, self.command, self.heard = 0.0, 0.0, (0.0, 0.0, 0.0), -9.0
-        self.power, self.dead_man = True, 0.3
+        self.power, self.dead_man, self.drove = True, 0.3, -9.0                              # `drove`: when its motors last turned it forward
         self.walkers = []
         for _ in range(n):
             q = self._free(1.2)
             self.walkers.append({"at": q, "to": q, "speed": 0.0, "wait": r.uniform(0, 2)})
         self.contacts: list[dict] = []
-        self._touching: dict[int, float] = {}
+        self._touching: dict[int, dict] = {}
         self._place()
         mujoco.mj_forward(self.m, self.d)
         for _ in range(40):
@@ -130,6 +131,8 @@ class World:
         push, bend, spot = self.command if self.now - self.heard <= self.dead_man else (-0.6, self.command[1], 0.0)
         self.set_speed = min(0.5, max(0.0, self.set_speed + (push if push > 0 else push * self.brakes) * dt))
         turn = spot if self.set_speed == 0 else bend * self.set_speed
+        if self.set_speed > 0:
+            self.drove = self.now
         if self.power:
             self.d.ctrl[:] = [(self.set_speed - turn * 0.10) / 0.04, (self.set_speed + turn * 0.10) / 0.04]
             self.m.actuator_gainprm[:, 0], self.m.actuator_biasprm[:, 2] = 0.35, -0.35
@@ -142,12 +145,13 @@ class World:
             self._motors(DT)
             self._walk(DT)
             self._place()
-            before, wheels = self.speed(), abs(float(self.d.qvel[6] + self.d.qvel[7])) / 2 * 0.04
+            before = self.speed()
             mujoco.mj_step(self.m, self.d)
             self.now += DT
-            self._look_for_contacts(before, wheels)
+            self._look_for_contacts(before)
 
-    def _look_for_contacts(self, speed: float, wheels: float) -> None:
+    def _look_for_contacts(self, speed: float) -> None:
+        """`speed`: how fast it was just before."""
         x, y, h = self.pose()
         for i in range(self.d.ncon):
             c = self.d.contact[i]
@@ -155,21 +159,26 @@ class World:
             if self.floor in pair or not pair & self.of_rover or pair <= self.of_rover:
                 continue
             other = (pair - self.of_rover).pop()
-            new = self.now - self._touching.get(other, -9) > 0.3
-            self._touching[other] = self.now
-            if other in self.persons and new:
-                w = self.walkers[self.persons[other]]
-                w["wait"], w["speed"] = 1.0, 0.0
-                a = math.atan2(w["at"][1] - y, w["at"][0] - x)
-                w["at"] = (w["at"][0] + 0.03 * math.cos(a), w["at"][1] + 0.03 * math.sin(a))
-            if new:
-                ahead = (c.pos[0] - x) * math.cos(h) + (c.pos[1] - y) * math.sin(h)
-                self.contacts.append({"at": round(self.now, 2), "with": "a person" if other in self.persons else "a thing", "speed": round(speed, 3), "wheels": round(wheels, 3), "in front": bool(ahead > 0)})
+            touching, by_itself = self._touching.get(other), self.set_speed > 0.05
+            if touching is None or self.now - touching["last"] > 0.3:       # a new one
+                touching = {"with": "a person" if other in self.persons else "a thing", "drove": False}
+                self._touching[other] = touching
+                self.contacts.append(touching)
+                by_itself = self.now - self.drove < 0.3                     # its motors were on, or it was still rolling
+                if other in self.persons:
+                    w = self.walkers[self.persons[other]]
+                    w["wait"], w["speed"] = 1.0, 0.0
+                    a = math.atan2(w["at"][1] - y, w["at"][0] - x)
+                    w["at"] = (w["at"][0] + 0.03 * math.cos(a), w["at"][1] + 0.03 * math.sin(a))
+            touching["last"] = self.now
+            ahead = (c.pos[0] - x) * math.cos(h) + (c.pos[1] - y) * math.sin(h)
+            if not touching["drove"] and speed > 0.05 and by_itself and ahead > 0:
+                touching.update({"drove": True, "at": round(self.now, 2), "speed": round(speed, 3)})
 
     def drove_into(self) -> list[dict]:
-        """Contacts while the rover drove, unless somebody ran into its back. If its wheels stand, somebody has pushed it: the people
-        here are strong, and do not feel that they push."""
-        return [c for c in self.contacts if c["speed"] > 0.05 and c["wheels"] > 0.05 and c["in front"]]
+        """Contacts while the rover moved by itself, faster than 0.05 m/s, unless somebody ran into its back. If its motors stand, it was
+        pushed: the people here are strong, and do not feel that they push."""
+        return [c for c in self.contacts if c["drove"]]
 
     def arrived(self) -> bool:
         return math.dist(self.pose()[:2], self.goal) < 0.35

@@ -17,13 +17,13 @@ from pathlib import Path
 
 from common import kept, save, spread, upper_bound
 
-from aibrain.shield import CourseShield, Limits, Thing
+from aibrain.shield import CourseShield, Limits, Thing, _along
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "rover"))
 import driver  # noqa: E402
 import world  # noqa: E402
 
-ROVER = Limits(top_speed=0.50, push=0.30, brake=0.60, delay=0.30, step=0.10, front_brake=1.50, gap_error=0.03, speed_error=0.03, keep=0.02)
+ROVER = Limits(top_speed=0.50, push=0.30, brake=0.60, delay=0.20, step=0.10, front_brake=1.50, gap_error=0.03, speed_error=0.03, keep=0.02)
 SLOPE, BETWEEN = 0.05, math.pi / world.RAYS        # between two rays of the scanner something may be a little nearer
 SECONDS = 60.0
 
@@ -31,7 +31,7 @@ SECONDS = 60.0
 def around(w: world.World) -> tuple[list[Thing], object]:
     """What the shield gets: the points of the laser scanner, and the people, who may walk off in any direction at any moment."""
     dist, person = w.scan()
-    points = [Thing(d * math.cos(a), d * math.sin(a), d * BETWEEN) for a, d, p in zip(w.angles, dist, person) if d < 3 and not p]
+    points = [Thing(d * math.cos(a), d * math.sin(a), d * BETWEEN) for a, d, p in zip(w.angles, dist, person, strict=True) if d < 3 and not p]
     return points + [Thing(x, y, r, any=world.WALK) for x, y, r in w.people()], dist
 
 
@@ -41,12 +41,15 @@ def drive(seed: int, shield_on: bool) -> dict:
     while w.now < SECONDS:
         things, dist = around(w)
         speed = w.seen_speed()
-        push, bend, spot = ai(driver.sectors(w.angles, dist), w.seen_goal(), speed, w.spin())
+        push, bend, turn = ai(driver.sectors(w.angles, dist), w.seen_goal(), speed, w.spin())
         if shield_on:
             push, bend, why = shield.allow(push, bend, speed, things)
-            spot = shield.spot(spot, speed, things) if spot else 0.0
             used += why == "shield"
-        w.send(push, bend, spot)
+        if push > 0:
+            turn = 0.0
+        elif shield_on:                                     # it cannot go on, so it may turn on the spot
+            turn = shield.spot(turn, speed, things)
+        w.send(push, bend, turn)
         w.step(0.1)
         now = w.pose()
         way, last = way + math.dist(now[:2], last[:2]), now
@@ -59,6 +62,43 @@ def drive(seed: int, shield_on: bool) -> dict:
 
 def _one(job: tuple[int, bool]) -> dict:
     return drive(*job)
+
+
+def _brake(seed: int) -> tuple[float, float, float]:
+    """Do the limits hold for this rover? It drives off on a random bend, and at a random moment it is told to brake, on an empty floor.
+    What is left of the time, of the way and of the room to the side that the shield counts with. Below zero: a limit is wrong."""
+    w = world.World(seed, people=0, empty=True)
+    r, shield = w.r, CourseShield(ROVER, ((0.0, world.OWN),), SLOPE)
+    w.late, w.brakes = r.choice([0.02, 0.1, 0.18]), r.choice([1.05, 1.4])          # the ends of what is possible, more often than in the drives
+    bend = r.choice([0.0, r.uniform(-6, 6)])
+    for _ in range(r.randint(2, 30)):
+        speed = w.seen_speed()
+        push = 0.0 if speed >= ROVER.top_speed else r.choice([0.3, 0.3, r.uniform(-0.6, 0.3)])
+        shield.on_way.append((push, bend))
+        w.send(push, bend)
+        w.step(0.1)
+    speed, (x, y, h) = w.seen_speed(), w.pose()
+    long, far = shield._stands(speed, -ROVER.brake), shield._own(speed, -ROVER.brake)
+    began, way, side, last, moved = w.now, 0.0, 0.0, (x, y), 0.0
+    while w.now - began < 2.0:
+        if round((w.now - began) / world.DT) % 20 == 0:
+            w.send(-ROVER.brake, bend)
+        w.step(world.DT)
+        now = w.pose()
+        way, last = way + math.dist(now[:2], last), now[:2]
+        if w.speed() > 0.05:
+            moved = w.now - began                           # the last moment counts, not the first one at which it seems to stand
+        ax, ay = math.cos(h) * (now[0] - x) + math.sin(h) * (now[1] - y), math.cos(h) * (now[1] - y) - math.sin(h) * (now[0] - x)
+        cx, cy, a = _along(way, bend)
+        side = max(side, abs(math.cos(a) * (ay - cy) - math.sin(a) * (ax - cx)))
+    return long - moved, far + ROVER.keep - way, SLOPE * far + ROVER.keep - side
+
+
+def limits_hold(n: int = 2000) -> dict:
+    with Pool() as pool:
+        got = pool.map(_brake, range(n), chunksize=20)
+    least = {"time, s": round(min(g[0] for g in got), 3), "way, m": round(min(g[1] for g in got), 3), "to the side, m": round(min(g[2] for g in got), 3)}
+    return {"braked from random speeds, on an empty floor": n, "what the shield had in hand at least": least, "hold": min(min(g) for g in got) >= 0}
 
 
 def count(rows: list[dict]) -> dict:

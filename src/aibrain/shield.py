@@ -19,6 +19,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Iterable
 
+STANDS = 0.02               # m/s; slower than this counts as standing
 
 @dataclass(frozen=True)
 class Limits:
@@ -294,7 +295,9 @@ class CourseShield:
         """Turning on the spot, in rad/s, for a machine that can do that. Ask after `allow`, in the same step. Only while it stands
         and nothing is on its way that would move it. If the machine is not round, its corners need room as well."""
         x, ring = self.x, max(abs(o) for o, _ in self.body)
-        if things is None or not math.isfinite(rate) or speed > x.speed_error + 0.02 or any(p > 0 for p, _ in self.on_way):
+        if things is None or not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (rate, speed)):
+            return 0.0
+        if speed > x.speed_error + STANDS or any(p > 0 for p, _ in self.on_way):
             return 0.0
         if ring > 0:
             ring += max(h for _, h in self.body) + x.gap_error + x.keep

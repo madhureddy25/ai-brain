@@ -146,6 +146,37 @@ def test_an_ai_that_hangs_does_not_hold_up_the_brakes(rover):
     assert late and max(late) == -0.6                           # the last wish had become too old
 
 
+@pytest.mark.parametrize("nonsense", [(0.3,), (0.3, "left"), ("on", 0.0), 7, (None, None)])
+def test_a_wish_that_is_none_ends_the_drive_or_brakes(rover, nonsense):
+    m, toy, _ = rover
+    m.drive(lambda seen: nonsense, "go", seconds=0.5)
+    assert toy.way == 0 and max(push for _, push, _ in toy.sent) == -0.6
+
+
+def test_a_machine_that_turns_on_the_spot_does_so_only_while_it_stands(rover):
+    m, toy, _ = rover
+    turns: list = []
+    m.spot, m.move = True, lambda push, bend, turn: (turns.append(turn), toy.move(push, bend))
+    m.drive(lambda seen: (0.3, 0.0, 1.0), "drive on, the way is free", seconds=0.8)
+    assert toy.way > 0.02 and set(turns) == {0.0}
+    toy.things = [Thing(toy.way + 0.14, 0.0, 0.03)]                     # a wall right in front of it
+    before = toy.way
+    m.drive(lambda seen: (0.3, 0.0, 1.0), "it cannot go on, so it may turn", seconds=0.5)
+    assert toy.way == before and 1.0 in turns
+    turns.clear()
+    m.drive(lambda seen: (-0.6, 0.0, "round"), "turn by nonsense", seconds=0.3)
+    assert turns and set(turns) == {0.0}
+
+
+def test_it_says_that_it_stands_only_when_that_is_sure(rover):
+    m, toy, _ = rover
+    m.shield.x = Limits(**{**SMALL.__dict__, "speed_error": 0.1})
+    look = toy.look
+    m.look = lambda: Seen(max(0.0, look().speed - 0.1), [])        # as wrong as the limits allow
+    m.drive(full, "go", seconds=1.2)
+    assert toy.speed <= STANDS
+
+
 def test_a_silent_sensor_brakes(rover):
     m, toy, _ = rover
     threading.Timer(0.8, lambda: setattr(toy, "blind", True)).start()

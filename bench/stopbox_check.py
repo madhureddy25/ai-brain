@@ -75,6 +75,24 @@ class Rig:
         return (pins[-1] - since if pins and self.chip.pins == 0 else bad), (power[-1] - since if power and self.chip.power == 0 else bad)
 
 
+def answers(rig: Rig, kind: str, side: str, t: float):
+    """What the computer says to a question: the right thing until the moment t, and from then on "stop", nothing, or something wrong."""
+    def reply(q: str, at: float) -> bytes | None:
+        if at < t:
+            return rig.right(q, at)
+        if kind == "stop":
+            return b"!\n"
+        if kind == "silence":
+            return None
+        good = chips.answer(q)
+        if side == "too late":                              # right, but after its time
+            rig.way.append((at + 75, good))
+            return None
+        return {"random": b"=" + rig.r.randbytes(8).hex().encode() + b"\n", "played again": rig.r.choice(rig.old or [b"=\n"]), "for another question": chips.answer(rig.r.randbytes(8).hex()),
+                "cut short": good[:rig.r.randrange(1, 17)] + b"\n", "one bit changed": b"=" + f"{int(good[1:17], 16) ^ 1 << rig.r.randrange(64):016x}".encode() + b"\n"}[side]
+    return reply
+
+
 def stops(job: tuple[str, int, int]) -> list[dict]:
     """The computer says "stop" (or nothing any more, or something wrong) at a random moment."""
     kind, seed, times = job
@@ -89,25 +107,7 @@ def stops(job: tuple[str, int, int]) -> list[dict]:
         rig.go(rig.r.uniform(0, 120))
         t = rig.chip.now + rig.r.uniform(0, 25)
         side = SIDES[(seed + i) % len(SIDES)]
-
-        def reply(q: str, at: float) -> bytes | None:
-            if at < t:
-                return rig.right(q, at)
-            good = chips.answer(q)
-            if kind == "stop":
-                return b"!\n"
-            if kind == "silence":
-                return None
-            return {"random": b"=" + rig.r.randbytes(8).hex().encode() + b"\n", "played again": rig.r.choice(rig.old or [b"=\n"]), "for another question": chips.answer(rig.r.randbytes(8).hex()),
-                    "cut short": good[:rig.r.randrange(1, 17)] + b"\n", "one bit changed": b"=" + f"{int(good[1:17], 16) ^ 1 << rig.r.randrange(64):016x}".encode() + b"\n",
-                    "too late": b""}[side]
-        if kind == "wrong" and side == "too late":          # right, but after its time
-            def reply(q: str, at: float) -> bytes | None:   # noqa: F811
-                if at < t:
-                    return rig.right(q, at)
-                rig.way.append((at + 75, chips.answer(q)))
-                return None
-        rig.reply = reply
+        rig.reply = answers(rig, kind, side, t)
         pins, motors = rig.switched_off(t, 300)
         rig.way.clear()
         out.append({"pins": pins, "motors": motors, **({"kind": side} if kind == "wrong" else {}), "started again": rig.on()})

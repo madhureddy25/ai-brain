@@ -3,6 +3,7 @@ how much it wants to push and to turn. It learned that by itself (bench/train_dr
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -23,13 +24,13 @@ def look(dist: np.ndarray, goal: np.ndarray, speed: np.ndarray, turn: np.ndarray
 
 
 def sizes() -> int:
-    return sum(a * b + b for a, b in zip(SHAPE, SHAPE[1:]))
+    return sum(a * b + b for a, b in pairwise(SHAPE))
 
 
 def think(weights: np.ndarray, x: np.ndarray) -> np.ndarray:
     """weights: (n, sizes()) or (sizes(),); x: (n, INPUTS). Two numbers between -1 and 1 for each."""
     own, i = weights.ndim == 2, 0
-    for a, b in zip(SHAPE, SHAPE[1:]):
+    for a, b in pairwise(SHAPE):
         w, c = weights[..., i:i + a * b], weights[..., i + a * b:i + a * b + b]
         i += a * b + b
         x = np.einsum("ni,nij->nj", x, w.reshape(-1, a, b)) + c if own else x @ w.reshape(a, b) + c
@@ -38,12 +39,10 @@ def think(weights: np.ndarray, x: np.ndarray) -> np.ndarray:
 
 
 def wish(out: np.ndarray, speed: float) -> tuple[float, float, float]:
-    """In the words of the brain: push in m/s2, bend in 1/m, and the turn on the spot in rad/s if it would rather stand."""
+    """In the words of the brain: push in m/s2, bend in 1/m, and how it would turn on the spot, in rad/s, if it cannot go on."""
     push, turn = float(out[0]) * (PUSH if out[0] > 0 else BRAKE), float(out[1]) * TURN
     then = speed + push * 0.1
-    if then < 0.01:
-        return -BRAKE, 0.0, turn
-    return push, max(-6.0, min(6.0, turn / max(then, 0.1))), 0.0
+    return (push, max(-6.0, min(6.0, turn / max(then, 0.1))), turn) if then >= 0.01 else (-BRAKE, 0.0, turn)
 
 
 class Driver:

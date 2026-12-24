@@ -25,13 +25,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "rover"))
 from driver import BRAKE, FAR, PUSH, SECTORS, TURN, WEIGHTS, look, sizes, think  # noqa: E402
 
 ROOM, OWN, THINGS, PEOPLE, STEP = 7.5, 0.20, 8, 4, 0.1
+LATE = 0.3                      # delay and step of the shield's limits together (rover_drives.py)
 
 
 def may_push(v: np.ndarray, push: np.ndarray, bend: np.ndarray, x: np.ndarray, y: np.ndarray, r: np.ndarray, walks: np.ndarray) -> np.ndarray:
     """The rule of the shield in a few lines, for all drives at once: can it still stop on this bend, whatever the people do?"""
     v0 = v + 0.03
-    then = np.maximum(0, v0 + push * 0.4)
-    way, seconds = v0 * 0.4 + 0.08 * push + then**2 / (2 * BRAKE), 0.4 + then / BRAKE
+    then = np.maximum(0, v0 + push * LATE)
+    way, seconds = v0 * LATE + push * LATE**2 / 2 + then**2 / (2 * BRAKE), LATE + then / BRAKE
     near = r + OWN + 0.05 + 1.6 * walks * seconds[:, None]
     k = np.where(np.abs(bend) < 1e-3, 1e-3, bend)[:, None]
     y, k = np.where(k < 0, -y, y), np.abs(k)
@@ -152,7 +153,7 @@ def main() -> int:
             m, s = 0.9 * m + 0.1 * grad, 0.999 * s + 0.001 * grad**2
             w = w * 0.9995 + rate * (m / (1 - 0.9**g)) / (np.sqrt(s / (1 - 0.999**g)) + 1e-8)
             if g % 10 == 0:
-                sc, ar, cr = zip(*pool.map(_part, [(w[None], 900_000 + i, 64, a.seconds) for i in range(k)], chunksize=1))
+                sc, ar, cr = zip(*pool.map(_part, [(w[None], 900_000 + i, 64, a.seconds) for i in range(k)], chunksize=1), strict=True)
                 print(f"{g:5d}  score {np.mean(sc):.3f}  arrives {np.mean(ar):.0%}  crashes {np.mean(cr):.0%}  {time.monotonic() - began:.0f} s", flush=True)
     np.savez_compressed(a.to, w=w.astype(np.float32), rounds=a.rounds, seed=a.seed)
     print("Saved:", a.to)

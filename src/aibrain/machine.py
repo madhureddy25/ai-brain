@@ -9,8 +9,10 @@ the motors, and a STOP beats both. After a stop the machine brakes, and only whe
 service waits for that before it says "stopped".
 
 Three functions belong to your machine:
-    my_ai(seen) -> (push, bend) or None     what it would like: m/s2, and 1/m to the left. None ends the drive
+    my_ai(seen) -> (push, bend) or None     what it would like: m/s2, and 1/m (one divided by the radius) to the left.
+                                            None ends the drive
     look() -> Seen or None                  how fast it is and what is around it. None: a sensor is silent, so it brakes
+                                            (its age belongs into the `delay` of the limits)
     move(push, bend)                        to the motors. The motor control must forget a command after a moment
                                             (a "dead-man time"), or nothing stops the machine if this computer dies
 
@@ -19,17 +21,16 @@ stop box in docs/MACHINES.md.
 """
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable
 
 from .guard import Guard
-from .shield import CourseShield, Thing
+from .shield import STANDS, CourseShield, Thing
 from .stopstate import KILL, PAUSE, RUN
 from .util import Refused, Stopped
-
-STANDS = 0.02               # m/s; slower than this counts as standing
 
 
 @dataclass(frozen=True)
@@ -40,18 +41,19 @@ class Seen:
 
 
 class Machine:
-    def __init__(self, guard: Guard, shield: CourseShield, look: Callable[[], Seen | None], move: Callable[[float, float], None],
-                 name: str = "machine", fresh: float = 0.5, rest: float | None = None) -> None:
+    def __init__(self, guard: Guard, shield: CourseShield, look: Callable[[], Seen | None], move: Callable[..., None],
+                 name: str = "machine", fresh: float = 0.5, rest: float | None = None, spot: bool = False) -> None:
         """`fresh`: a wish that is older than this many seconds no longer counts, and the machine brakes. `rest`: how long it
-        needs to come to a stand from its top speed; from the limits, if you do not say."""
+        needs to come to a stand from its top speed; from the limits, if you do not say. `spot`: it can turn on the spot. Then
+        the AI may add a third number, how fast it would turn if it cannot go on, in rad/s, and `move` gets three."""
         x = shield.x
-        self.guard, self.shield, self.look, self.move, self.fresh = guard, shield, look, move, fresh
+        self.guard, self.shield, self.look, self.move, self.fresh, self.spot = guard, shield, look, move, fresh, spot
         self.rest = rest if rest is not None else x.delay + x.step + x.top_speed / x.brake + 0.5
         self.tool = f"drive_{name}"
         self.used = 0                                       # how often the shield had to step in
         guard.plug(self.tool, "send", describe=lambda a: f"drive the machine {name!r} for up to {a['seconds']:g} seconds: {a['task']}")
 
-    def drive(self, ai: Callable[[Seen], tuple[float, float] | None], task: str, seconds: float = 60.0) -> str:
+    def drive(self, ai: Callable[[Seen], tuple[float, ...] | None], task: str, seconds: float = 60.0) -> str:
         """Returns why the drive ended. A stop raises Stopped, but only after the machine stands."""
         p = self.guard._begin(self.tool, {"task": task, "seconds": seconds, "top speed": self.shield.x.top_speed}, rest=self.rest)
         ended = "the program broke off"
@@ -66,9 +68,9 @@ class Machine:
             raise Stopped(f"Stopped. The machine: {ended}.")
         return ended
 
-    def _loop(self, ai: Callable[[Seen], tuple[float, float] | None], until: float) -> str:
+    def _loop(self, ai: Callable[[Seen], tuple[float, ...] | None], until: float) -> str:
         x, brain = self.shield.x, self.guard.brain
-        wish: tuple[float, float, float] | None = None      # when, push, bend
+        wish: tuple[float, float, float, float] | None = None       # when, push, bend, turn on the spot
         seen, over, news = None, "", threading.Event()
 
         def think() -> None:                                # in a thread of its own: an AI may be slow, the brakes may not
@@ -82,13 +84,13 @@ class Machine:
                 began = time.monotonic()                    # the age of a wish counts from what it was made of
                 try:
                     w = ai(seen)
+                    if w is None:
+                        over = over or "the AI is done"
+                        return
+                    wish = (began, w[0], w[1], w[2] if len(w) > 2 else 0.0)
                 except Exception as e:
                     over = over or f"the AI broke down ({type(e).__name__})"
                     return
-                if w is None:
-                    over = over or "the AI is done"
-                    return
-                wish = (began, w[0], w[1])
         threading.Thread(target=think, daemon=True, name="driver").start()
         try:
             next_time = time.monotonic()
@@ -101,8 +103,8 @@ class Machine:
                 seen = self._look()
                 news.set()
                 w = wish
-                push, bend = (w[1], w[2]) if w and now - w[0] <= self.fresh else (-x.brake, self.shield.on_way[-1][1])
-                self._command(push, bend, seen)
+                push, bend, turn = w[1:] if w and now - w[0] <= self.fresh else (-x.brake, self.shield.on_way[-1][1], 0.0)
+                self._command(push, bend, turn, seen)
                 next_time = max(next_time + x.step, time.monotonic() - x.step)      # never tries to catch up on what it missed
                 time.sleep(max(0.0, next_time - time.monotonic()))
             return over
@@ -115,19 +117,25 @@ class Machine:
         except Exception:                                   # a sensor that breaks is a sensor that is silent
             return None
 
-    def _command(self, push: float, bend: float, seen: Seen | None) -> None:
-        push, bend, why = self.shield.allow(push, bend, seen.speed if seen else 0.0, seen.things if seen else None)
+    def _command(self, push: float, bend: float, turn: float, seen: Seen | None) -> None:
+        speed, things = (seen.speed, seen.things) if seen else (0.0, None)
+        push, bend, why = self.shield.allow(push, bend, speed, things)
         self.used += why == "shield"
-        self.move(push, bend)
+        if self.spot:
+            self.move(push, bend, self.shield.spot(turn, speed, things) if push <= 0 else 0.0)
+        else:
+            self.move(push, bend)
 
     def _stand(self) -> str:
         """Brakes until the machine stands. This needs nobody's permission."""
-        x, began = self.shield.x, time.monotonic()
-        while time.monotonic() - began < self.rest:
+        x, began, since = self.shield.x, time.monotonic(), math.inf
+        rolls = (STANDS + 2 * x.speed_error) / x.brake      # the speed is only known so well: this long it may go on rolling
+        while (now := time.monotonic()) - began < self.rest:
             seen = self._look()
-            self._command(-x.brake, self.shield.on_way[-1][1], seen)
-            if seen and seen.speed <= STANDS + x.speed_error:
-                return f", stands after {time.monotonic() - began:.1f} s"
+            self._command(-x.brake, self.shield.on_way[-1][1], 0.0, seen)
+            since = min(since, now) if seen and seen.speed <= STANDS + x.speed_error else math.inf
+            if now - since >= rolls:
+                return f", stands after {now - began:.1f} s"
             time.sleep(x.step / 2)
         return ", but it could not be seen that it stands"
 

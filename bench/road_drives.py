@@ -20,6 +20,7 @@ import json
 import math
 import sys
 import warnings
+from itertools import pairwise
 from multiprocessing import Pool
 
 from common import kept, save, upper_bound
@@ -106,7 +107,7 @@ def drive(job: tuple[int, bool]) -> dict:
                 if r["crash"] and cars:
                     t, o = min(cars, key=lambda q: math.hypot(q[0].x - AXLE, q[0].y))
                     speeds = [p[o.id][2] for p in past if o.id in p] + [float(o.speed)]
-                    hardest = [(b - a) / 0.1 for a, b in zip(speeds, speeds[1:-1])]             # without the crash itself
+                    hardest = [(b - a) / 0.1 for a, b in pairwise(speeds[:-1])]             # without the crash itself
                     r.update({"own speed": round(speed, 2), "where": [round(t.x - AXLE, 2), round(t.y, 2)], "its speed": round(t.speed, 2), "its head": round(t.head, 2),
                               "into our back": t.x - AXLE < -2.3 and abs(t.head) < 0.8, "it kept to the limits": all(-OTHERS["brake"] - 2 <= a <= OTHERS["push"] + 1 for a in hardest)})
                 return r
