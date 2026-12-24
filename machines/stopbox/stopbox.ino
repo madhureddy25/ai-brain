@@ -228,6 +228,7 @@ static void ask(void) {
   open_question = 1;
 }
 
+static void fault(uint8_t n);
 static void off(uint8_t why, uint8_t new_state) {
   both_off();
   uint16_t t = now();
@@ -243,7 +244,10 @@ static void off(uint8_t why, uint8_t new_state) {
   }
   number(took);
   put('\n');
-  if (live(0)) { state = FAULT; SAY("#fault 1\n"); }    /* relay 1 sticks. Relay 2 has switched the motors off */
+  if (!live(0)) return;
+  state = FAULT;                                        /* still power behind relay 1. Which one sticks? The motor side needs a moment to empty */
+  for (t = now(); live(0) && since(t) < 3000;) wdt_reset();
+  fault(live(0) ? live(1) ? 5 : 1 : 2);                 /* 1 or 2: the other relay has switched the motors off. 5: both stick */
 }
 
 static void fault(uint8_t n) {
@@ -263,7 +267,6 @@ static uint8_t pause_ms(uint16_t n) {
 
 /* a relay whose contacts are welded together must be found before the motors get power */
 static void start(void) {
-  uint8_t n = 0;
   state = TEST;
   if (live(0)) { fault(1); return; }                    /* power behind relay 1 although it is open */
   for (uint16_t t = now(); live(1);) {                  /* the motor side may need a moment to empty */
@@ -271,10 +274,14 @@ static void start(void) {
     if (since(t) > 3000) { fault(2); return; }
   }
   relay(K1, 1);
-  if (!pause_ms(30)) return;
-  if (!live(0)) n = 3;                                  /* no battery, or relay 1 does not close */
-  else if (live(1)) n = 2;                              /* power behind relay 2 although it is open */
-  if (n) { fault(n); return; }
+  for (uint16_t t = now(); since(t) < 12;) {            /* until it has surely closed, look at nothing else */
+    wdt_reset();
+    if (opened) { off(opened, OFF); return; }
+    if (live(1)) { fault(2); return; }                  /* power behind relay 2 although it is open: relay 1 opens again at once */
+  }
+  if (!pause_ms(18)) return;
+  if (live(1)) { fault(2); return; }
+  if (!live(0)) { fault(3); return; }                   /* no battery, or relay 1 does not close */
   relay(K2, 1);
   if (!pause_ms(30)) return;
   if (!live(1)) { fault(4); return; }                   /* relay 2 does not close */

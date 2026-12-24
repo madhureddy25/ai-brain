@@ -1,0 +1,108 @@
+{
+ "what": "stopbox",
+ "when": "2026-12-24T03:14:51.886+00:00",
+ "machine": {
+  "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "cpu": "AMD Ryzen 5 7235HS",
+  "cores": 4,
+  "cage": "bubblewrap 0.6.1"
+ },
+ "code": "25a489c6e07eccc4",
+ "passed": true,
+ "on a simulated chip only": true,
+ "limit for the chip, ms": 90.0,
+ "program": "stopbox.ino",
+ "L1 stops": {
+  "times": 1000,
+  "failed": 0,
+  "pins off after, ms": {
+   "n": 1000,
+   "median": 18.04,
+   "p95": 32.03,
+   "p99": 36.38,
+   "max": 39.17
+  },
+  "motors without power after, ms": {
+   "n": 1000,
+   "median": 28.05,
+   "p95": 42.03,
+   "p99": 46.38,
+   "max": 49.17
+  },
+  "true failure rate below, with 95 % confidence": 0.0029912495450952763
+ },
+ "L2 silence": {
+  "times": 1000,
+  "failed": 0,
+  "pins off after, ms": {
+   "n": 1000,
+   "median": 50.98,
+   "p95": 63.7,
+   "p99": 66.45,
+   "max": 67.69
+  },
+  "motors without power after, ms": {
+   "n": 1000,
+   "median": 61.08,
+   "p95": 73.79,
+   "p99": 76.55,
+   "max": 77.78
+  },
+  "true failure rate below, with 95 % confidence": 0.0029912495450952763
+ },
+ "L3 wrong answers": {
+  "times": 1000,
+  "failed": 0,
+  "pins off after, ms": {
+   "n": 1000,
+   "median": 51.06,
+   "p95": 64.43,
+   "p99": 66.22,
+   "max": 67.7
+  },
+  "motors without power after, ms": {
+   "n": 1000,
+   "median": 61.09,
+   "p95": 74.52,
+   "p99": 76.29,
+   "max": 77.73
+  },
+  "true failure rate below, with 95 % confidence": 0.0029912495450952763,
+  "kinds": {
+   "random": 166,
+   "played again": 167,
+   "for another question": 167,
+   "cut short": 167,
+   "one bit changed": 167,
+   "too late": 166
+  }
+ },
+ "L4 the program of the box hangs": {
+  "times": 100,
+  "failed": 0,
+  "pins off after, ms": {
+   "n": 100,
+   "median": 29.26,
+   "p95": 31.91,
+   "p99": 31.91,
+   "max": 31.91
+  }
+ },
+ "L5 broken parts": {
+  "relay 1 sticks before the start: it does not start": "10 of 10",
+  "relay 1 sticks while on: the other one switches off, and it does not start again": "10 of 10",
+  "relay 2 sticks before the start: it does not start, and the motors have power for at most 12 ms while this is found": "10 of 10",
+  "relay 2 sticks while on: the other one switches off, and it does not start again": "10 of 10",
+  "both relays stick: it says that the motors still have power": "10 of 10",
+  "relay 1 does not close: it says so": "10 of 10",
+  "green button stuck from the beginning: it does not start": "10 of 10",
+  "green button held too long: it does not start": "10 of 10",
+  "red button: off within 5 ms, and stays off when it is released": "10 of 10",
+  "hold button: off within 5 ms, and stays off when it is released": "10 of 10",
+  "the chip restarts in the middle: off at once, and stays off": "10 of 10",
+  "and after that it can be started again": "10 of 10",
+  "without a key it does not start": "10 of 10",
+  "it does not start while everything is stopped": "10 of 10"
+ }
+}

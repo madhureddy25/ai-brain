@@ -77,7 +77,8 @@ class Cable:
 
 WORDS = {"on": "motors on", "off silence": "motors off: no answer came", "off button": "motors off: a button", "off asked": "motors off: stopped",
          "off test": "motors off", "fault 1": "fault: relay 1 sticks. The motors are off", "fault 2": "fault: relay 2 sticks. The motors are off",
-         "fault 3": "fault: no battery, or relay 1 does not close", "fault 4": "fault: relay 2 does not close", "hello": "the box has started"}
+         "fault 3": "fault: no battery, or relay 1 does not close", "fault 4": "fault: relay 2 does not close",
+         "fault 5": "DANGER: both relays stick, the motors still have power. Take the battery out", "hello": "the box has started"}
 
 
 def in_words(line: str) -> str:
@@ -111,7 +112,7 @@ class Carrier:
                         self.told.notify_all()
                     self.say(f"Stop box {self.name}: {in_words(text)}")
                     if text.startswith(("#on", "#off", "#fault", "#hello")):
-                        self._ask("says", on=text == "#on", text=in_words(text))
+                        self._ask("says", on=text in ("#on", "#fault 5"), text=in_words(text))
         finally:
             if self.link:
                 self.link.close()

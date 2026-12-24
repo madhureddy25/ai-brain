@@ -57,7 +57,10 @@ static void volts(box_t *b) {
 static void buttons(box_t *b) {
   avr_ioport_external_t e = {.name = 'D', .mask = 1 << 2 | 1 << 3 | 1 << 6, .value = b->level[2] << 2 | b->level[3] << 3 | b->level[6] << 6};
   avr_ioctl(b->avr, AVR_IOCTL_IOPORT_SET_EXTERNAL('D'), &e);
-  for (int i = 2; i < 7; i++) if (i < 4 || i == 6) avr_raise_irq(b->pin[i], b->level[i]);
+  for (int i = 2; i < 7; i++) if (i < 4 || i == 6) {
+    avr_raise_irq(b->pin[i], !b->level[i]);    /* simavr passes on changes only, also after a restart, which has forgotten everything */
+    avr_raise_irq(b->pin[i], b->level[i]);
+  }
 }
 box_t *box_new(const char *elf, double open_ms, double close_ms, double tau) {
   avr_global_logger_set(log_quiet);
@@ -108,7 +111,7 @@ void box_hang(box_t *b, int dead) {
   if (dead) b->avr->sreg[S_I] = 0;
 }
 
-void box_reset(box_t *b) { avr_reset(b->avr); add(b, 3, 0); }
+void box_reset(box_t *b) { avr_reset(b->avr); buttons(b); add(b, 3, 0); }
 void box_eeprom(box_t *b, uint8_t *to, int write) {
   avr_eeprom_desc_t d = {.ee = to, .offset = 0, .size = 64};
   avr_ioctl(b->avr, write ? AVR_IOCTL_EEPROM_SET : AVR_IOCTL_EEPROM_GET, &d);
