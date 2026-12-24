@@ -86,7 +86,7 @@ def answers(rig: Rig, kind: str, side: str, t: float):
             return None
         good = chips.answer(q)
         if side == "too late":                              # right, but after its time
-            rig.way.append((at + 75, good))
+            rig.way.append((at + 90, good))
             return None
         return {"random": b"=" + rig.r.randbytes(8).hex().encode() + b"\n", "played again": rig.r.choice(rig.old or [b"=\n"]), "for another question": chips.answer(rig.r.randbytes(8).hex()),
                 "cut short": good[:rig.r.randrange(1, 17)] + b"\n", "one bit changed": b"=" + f"{int(good[1:17], 16) ^ 1 << rig.r.randrange(64):016x}".encode() + b"\n"}[side]

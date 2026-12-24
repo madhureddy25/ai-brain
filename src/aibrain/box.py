@@ -87,7 +87,7 @@ def in_words(line: str) -> str:
 
 
 class Carrier:
-    """Carries questions and answers until `over` is set. An answer has to be back within 70 ms, so nothing else happens on that way:
+    """Carries questions and answers until `over` is set. An answer has to be back within 65 ms, so nothing else happens on that way:
     what the box reports goes to the screen and to the stop service in a thread and on a line of its own, because a report is
     written into the log, and a disk can be slow."""
 

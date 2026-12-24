@@ -12,6 +12,7 @@ the motors may stay on, and only gets a right answer while things may run.
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import hmac
 import json
@@ -582,6 +583,7 @@ def main(argv=None) -> int:
         return 2
     with Server(("127.0.0.1", 0), Handler) as srv:
         srv.core = core                              # type: ignore[attr-defined]
+        gc.freeze()                                  # so that Python's clean-up of its memory stays short: a stop box waits for answers
         threading.Thread(target=core.watch, daemon=True).start()
         threading.Thread(target=core.keep_checking_log, daemon=True).start()
         atomic_write(home / "run" / "core.json", canon({"port": srv.server_address[1], "token": core.token, **describe_pid(os.getpid())}))

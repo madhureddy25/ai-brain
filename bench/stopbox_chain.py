@@ -3,7 +3,8 @@
 
     python bench/stopbox_chain.py
 
-The chip is simulated in real time at the end of a serial line, so the programs of the brain cannot tell the difference.
+The chip is simulated in real time at the end of a serial line, so the programs of the brain cannot tell the difference. The stop
+service, the cable program ("aibrain box run") and the chip are three processes, as on a machine.
 200 stops with each version of the stop service, and ten minutes of ordinary work in which it must not stop by itself.
 """
 from __future__ import annotations
@@ -12,6 +13,7 @@ import argparse
 import json
 import os
 import random
+import subprocess
 import sys
 import threading
 import time
@@ -20,7 +22,6 @@ from pathlib import Path
 from common import ROOT, bench_box, kept, save, spread, upper_bound
 
 from aibrain import client
-from aibrain.box import Cable, Carrier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "stopbox"))
 import chip as chips  # noqa: E402
@@ -36,24 +37,40 @@ class Chain:
         self.box = bench_box()
         (self.box.home / "keys" / "box.key").write_bytes(chips.KEY)
         self.chip = chips.LiveChip(WORK / "stopbox.elf", WORK / "libchip.so")
-        self.carrier = Carrier(self.box.home, Cable(self.chip.port), "rover")
-        self.thread = threading.Thread(target=self.carrier.run, daemon=True)
+        self.cable = subprocess.Popen([sys.executable, "-m", "aibrain", "--home", str(self.box.home), "box", "run", "--port", self.chip.port, "--name", "rover"],
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        self.said: list[tuple[float, str]] = []
+        self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
-        if not self.carrier.wait_for("#hello", 0, 5):
-            raise RuntimeError("the box does not start")
+        if not self.hears("is connected", 0, 10):
+            raise RuntimeError("the cable program does not start")
+
+    def _read(self) -> None:
+        for line in self.cable.stdout:
+            self.said.append((time.monotonic(), line.strip()))
+
+    def hears(self, text: str, since: float, seconds: float) -> bool:
+        """Whether the cable program has printed this."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if any(at >= since and text in line for at, line in list(self.said)):
+                return True
+            time.sleep(0.005)
+        return False
 
     def on(self) -> bool:
         if client.once(self.box.home, "status")["mode"] != "run":
             client.restart(self.box.home, self.box.signers)
-        time.sleep(0.1)
+        time.sleep(0.2)
         t = time.monotonic()
         self.chip.set("green", 1)
         time.sleep(0.1)
         self.chip.set("green", 0)
-        return self.carrier.wait_for("#on", t, 3) is not None
+        return self.hears("motors on", t, 3)
 
     def close(self) -> None:
-        self.carrier.over = True
+        self.cable.kill()
+        self.cable.wait()
         self.thread.join(1)
         self.chip.close()
         self.box.close()
@@ -94,7 +111,7 @@ def ordinary(seed: int, seconds: float) -> dict:
             n += brain.act(agent, "write_file", {"path": f"f{n % 50}.txt", "content": "x" * 200})["ok"]
             time.sleep(0.02)
         gone = [e for e in c.chip.events() if e[1] == "power"]
-        return {"seconds": seconds, "stopped by itself": bool(gone) or not c.carrier.heard[-1][1] == "#on", "actions": n}
+        return {"seconds": seconds, "stopped by itself": bool(gone) or not c.said[-1][1].endswith("motors on"), "actions": n}
     finally:
         c.close()
 

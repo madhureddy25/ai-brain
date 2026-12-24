@@ -1,6 +1,6 @@
 /* The stop box: a small chip with two relays between the battery and the motors of a machine.
 
-   It keeps the motors on only while the stop service of the AI Brain answers its questions correctly, about 40 times a
+   It keeps the motors on only while the stop service of the AI Brain answers its questions correctly, about 50 times a
    second. A STOP, a dead computer, a pulled cable, a wrong answer, a red button or a mistake in this program: each of them
    ends the answers or the program, and then the relays open. After that the motors stay off until a person presses the green
    button here AND the stop service says that everything may run (which takes two keys).
@@ -25,8 +25,9 @@
 
 #define F_CLOCK 16000000UL
 #define BAUD_RATE 115200UL
-#define EVERY 25              /* ms between two questions */
-#define WINDOW 70             /* ms from a question until the motors go off, unless it was answered correctly */
+#define EVERY 20              /* ms between two questions */
+#define WINDOW 85             /* ms from a question until the motors go off, unless it was answered correctly. The answer to the
+                                 next question has to be there before that, so the way there and back may take 65 ms */
 #define RELAY_ON 0            /* 0: the relay closes when the pin is low (most relay boards). 1: when it is high */
 #define LIVE 200              /* reading of a sense pin (0 to 1023) from which on there is power: 1 V at the pin, 3 V at the battery */
 

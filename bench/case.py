@@ -93,7 +93,7 @@ CLAIMS = [
                 f"{b['failed']} failures when the program was killed or frozen {b['times']} times: it stood after {b['the rover stands after, ms']['max']} ms at most")(
          r["K1 stops while an AI drives"], r["K2 the program that drives dies"]),
      "A simulated rover with a real stop service. While a frozen program is not noticed yet, the last command goes on for up to 0.3 s, and the shield does not look."),
-    ("C20", "The stop box cuts the power of the motors within 90 ms", "A small chip asks the stop service about 40 times a second, and opens two relays if the right answer does not come. Nobody can answer without the key.", "stopbox",
+    ("C20", "The stop box cuts the power of the motors within 90 ms", "A small chip asks the stop service about 50 times a second, and opens two relays if the right answer does not come. Nobody can answer without the key.", "stopbox",
      lambda r: f"{sum(r[k]['failed'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers'))} failures in {sum(r[k]['times'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):,} stops, silences and wrong answers: "
                f"the motors were without power after {max(r[k]['motors without power after, ms']['max'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):.0f} ms at most",
      "The real program on a simulated chip. Nobody has built the box yet, and the relays are assumed to open within the 10 ms that their makers state. It is not a certified safety device."),
