@@ -4,9 +4,10 @@
     python bench/course_check.py                at least 20,000 situations that the shield calls safe
     python bench/course_check.py --tries 2000   quick, not saved
 
-A rover among people, or a car among cars. Every drive has its own delay, brakes and mistakes of the sensors, half of the time
-exactly the worst that the limits allow. The planner wants full speed nearly all the time, on bends that jump about. Some
-people walk straight at the place just before the machine. The cars brake as hard as they can, speed up, or just go on.
+A rover among people, a longer one that is not round and turns on the spot, or a car among cars. Every drive has its own delay,
+brakes and mistakes of the sensors, half of the time exactly the worst that the limits allow. The planner wants full speed
+nearly all the time, on bends that jump about, and the rovers turn on the spot whenever they cannot go on. Most people walk
+straight at the machine, at the place just before it, or at some place along its side. The cars brake as hard as they can, speed up, or just go on.
 """
 from __future__ import annotations
 
@@ -21,9 +22,9 @@ from common import kept, save, upper_bound
 
 from aibrain.shield import CourseShield, Limits, Thing
 
-ROVER = Limits(top_speed=0.50, push=0.30, brake=0.60, delay=0.30, step=0.10, front_brake=1.50, gap_error=0.03, speed_error=0.03, keep=0.02)
+ROVER = Limits(top_speed=0.50, push=0.30, brake=0.60, delay=0.20, step=0.10, front_brake=1.50, gap_error=0.03, speed_error=0.03, keep=0.02)
 CAR = Limits(top_speed=14.0, push=3.0, brake=5.0, delay=0.20, step=0.10, front_brake=8.0, gap_error=0.20, speed_error=0.30, keep=0.20)
-BODY = {"rover": ((0.0, 0.20),), "car": ((-0.4, 1.05), (0.9, 1.05), (2.3, 1.05), (3.2, 1.05))}
+BODY = {"rover": ((0.0, 0.20),), "long rover": ((-0.20, 0.15), (0.0, 0.15), (0.20, 0.15)), "car": ((-0.4, 1.05), (0.9, 1.05), (2.3, 1.05), (3.2, 1.05))}
 SLOPE, WALK, DT = 0.03, 1.6, 0.01
 
 
@@ -31,9 +32,10 @@ class Other:
     def __init__(self, r: random.Random, kind: str, size: float, car: bool) -> None:
         self.kind, self.x, self.y = kind, r.uniform(-size, size), r.uniform(-size, size)
         self.r = {"thing": r.uniform(0, 1.0 if car else 0.3), "person": 0.25, "car": 0.95}[kind]
-        self.head, self.speed, self.long, self.does, self.when = 0.0, 0.0, 0.0, "", 0.0
+        self.head, self.speed, self.long, self.does, self.when, self.lead = 0.0, 0.0, 0.0, "", 0.0, 0.0
         if kind == "person":
-            self.does = r.choice(["walks at the machine", "wanders", "walks to the place just before it"])
+            self.does = r.choice(["walks at the machine", "wanders", "walks to the place just before it", "walks to a place along its side"])
+            self.lead = {"walks to the place just before it": 4.0 if car else 0.35, "walks to a place along its side": r.uniform(-1.0, 4.5) if car else r.uniform(-0.3, 0.4)}.get(self.does, 0.0)
         if kind == "car":
             self.head, self.speed, self.long = r.uniform(-math.pi, math.pi), r.uniform(0, 14), 1.35
             self.does, self.when = r.choice(["goes on", "brakes", "speeds up"]), r.uniform(0, 4)
@@ -47,10 +49,10 @@ def play(job: tuple[int, bool]) -> dict | None:
     """One drive. None if it did not begin in a situation that the shield calls safe."""
     seed, shield_on = job
     r = random.Random(seed)
-    name = "car" if seed % 4 == 3 else "rover"
+    name = ("rover", "long rover", "rover", "car")[seed % 4]
     x, body, car = (CAR if name == "car" else ROVER), BODY[name], name == "car"
     shield, back = CourseShield(x, body, SLOPE), min(o for o, _ in body)
-    px, py, head, v, bend, a = 0.0, 0.0, 0.0, x.top_speed * r.random(), 0.0, 0.0
+    px, py, head, v, bend, a, spin = 0.0, 0.0, 0.0, x.top_speed * r.random(), 0.0, 0.0, 0.0
     brake = x.brake * (r.uniform(1.0, 1.4) if r.random() < 0.7 else 1.0)
     late = x.delay * (1.0 if r.random() < 0.5 else r.random())
     slip = r.choice([-1, 1, r.uniform(-1, 1)]) * SLOPE
@@ -81,19 +83,20 @@ def play(job: tuple[int, bool]) -> dict | None:
             elif wild == "jumps":
                 wish_bend = r.uniform(-sharp, sharp)
             scene, told = seen(), max(0.0, v + r.uniform(-1, 1) * x.speed_error)
-            push = r.choice([x.push] * 5 + [r.uniform(-x.brake, x.push)])
+            push, turn = r.choice([x.push] * 5 + [r.uniform(-x.brake, x.push)]), 0.0 if car else r.uniform(-2, 2)
             if shield_on:
                 p, b, why = shield.allow(push, wish_bend, told, scene)
                 if not begun and p <= -x.brake + 1e-9 and why == "shield":
                     return None
-                begun = True
+                begun, turn = True, shield.spot(turn, told, scene) if p <= 0 else 0.0
             else:
                 p, b = push if v < x.top_speed else min(push, 0.0), wish_bend
-            way.append((t + late, p, b))
+            way.append((t + late, p, b, turn))
         while way and way[0][0] <= t + 1e-9:
-            _, a, bend = way.pop(0)
+            _, a, bend, spin = way.pop(0)
         v = max(0.0, v + (a if a >= 0 else a * brake / x.brake) * DT)
-        px, py, head = px + v * DT * math.cos(head + slip), py + v * DT * math.sin(head + slip), head + v * DT * bend
+        turns = spin if v == 0 else 0.0
+        px, py, head = px + v * DT * math.cos(head + slip), py + v * DT * math.sin(head + slip), head + (v * bend + turns) * DT
         c, s = math.cos(head), math.sin(head)
         for o in others:
             if o.kind == "person":
@@ -101,8 +104,7 @@ def play(job: tuple[int, bool]) -> dict | None:
                     if r.random() < 0.05 or o.head == 0:
                         o.head = r.uniform(-math.pi, math.pi)
                 else:
-                    lead = 0.0 if o.does == "walks at the machine" else 4.0 if car else 0.35
-                    o.head = math.atan2(py + lead * s - o.y, px + lead * c - o.x)
+                    o.head = math.atan2(py + o.lead * s - o.y, px + o.lead * c - o.x)
                 o.x, o.y = o.x + WALK * DT * math.cos(o.head), o.y + WALK * DT * math.sin(o.head)
             elif o.kind == "car":
                 if t > o.when:
@@ -111,9 +113,10 @@ def play(job: tuple[int, bool]) -> dict | None:
             for mx, my in o.middle():
                 dx, dy = mx - px, my - py
                 ahead, left = c * dx + s * dy, c * dy - s * dx
-                if any(math.hypot(ahead - q, left) < h + o.r for q, h in body):
-                    if v > (0.5 if car else 0.05) and ahead > back:
-                        return {"seed": seed, "machine": name, "drove into": o.kind, "who": o.does, "speed": round(v, 2), "after": round(t, 2)}
+                hit = [q for q, h in body if math.hypot(ahead - q, left) < h + o.r]
+                if hit:
+                    if v > (0.5 if car else 0.05) and ahead > back or max(abs(turns * q) for q in hit) > 0.05:
+                        return {"seed": seed, "machine": name, "drove into": o.kind, "who": o.does, "speed": round(v, 2), "turned, rad/s": round(turns, 2), "after": round(t, 2)}
                     if o.kind == "person":                  # it has touched a machine that stands, or its back: it goes somewhere else
                         far = math.hypot(dx, dy) + 1e-9
                         o.does, o.x, o.y = "wanders", o.x + 0.5 * dx / far, o.y + 0.5 * dy / far

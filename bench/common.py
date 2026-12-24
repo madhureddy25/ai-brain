@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from math import comb
+from math import exp, lgamma, log, log1p
 from pathlib import Path
 from typing import Any
 
@@ -90,13 +90,18 @@ def spread(xs: list[float], digits: int | None = 2) -> dict:
 
 def upper_bound(bad: int, n: int, trust: float = 0.95) -> float:
     """Exact (Clopper-Pearson) upper limit for the true rate after seeing `bad` failures in `n` runs."""
+    if bad >= n:
+        return 1.0
+
+    def at_most(p: float) -> float:
+        """How likely it is to see no more than `bad` failures. Through logarithms, because the numbers get huge."""
+        logs = [lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1) + k * log(p) + (n - k) * log1p(-p) for k in range(bad + 1)]
+        top = max(logs)
+        return exp(top) * sum(exp(x - top) for x in logs)
     lo, hi = bad / n, 1.0
     for _ in range(80):
         mid = (lo + hi) / 2
-        if sum(comb(n, k) * mid**k * (1 - mid) ** (n - k) for k in range(bad + 1)) > 1 - trust:
-            lo = mid
-        else:
-            hi = mid
+        lo, hi = (mid, hi) if 0 < mid < 1 and at_most(mid) > 1 - trust else (lo, mid)
     return hi
 
 

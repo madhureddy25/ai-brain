@@ -217,10 +217,12 @@ class CourseShield:
         starts = [(w, *_along(w, last)) for w in ((0.0, here / 2, here) if abs(bend - last) * here > 1e-6 else (0.0,))]    # the new bend may begin anywhere here
         back, wide, far = min(o for o, _ in self.body), max(h for _, h in self.body), max(abs(o) + h for o, h in self.body)
 
-        def free(px: float, py: float, near: float) -> float:
+        def free(px: float, py: float, near: float, moves: bool = False) -> float:
             best = math.inf
             if math.hypot(px, py) > total + far + near:
                 return best
+            if moves and px > back and any(math.hypot(px - o, py) < h + near for o, h in self.body):
+                return 0.0                                  # it can come to our side, whether we go on or not
             for w, sx, sy, a in starts:
                 c, s, qx, qy = math.cos(a), math.sin(a), px - sx, py - sy
                 for ahead, h in self.body:
@@ -243,13 +245,13 @@ class CourseShield:
                 for k in range(n):
                     grown = t.any * min(end, (k + 1) * x.step)
                     round_us = t.x < back and grown >= math.hypot(t.x - back, max(0.0, abs(t.y) - wide - near))      # from behind to our side
-                    moves[k] = min(moves[k], 0.0 if round_us else min(free(px, py, near + grown) for px, py in at))
+                    moves[k] = min(moves[k], 0.0 if round_us else min(free(px, py, near + grown, True) for px, py in at))
                 continue
             if t.x < back and abs(t.head) < 0.35 and abs(t.y + math.tan(t.head) * (back - t.x)) < wide + t.r:
                 continue                                    # it follows us, and would hit our back first: keeping away is its business
             gap = max(0.25, t.r)                            # look at its way in steps of this size
             m = math.ceil((fast + 2 * t.long) / gap) + 1
-            room = [free(px, py, near + t.any * end + gap / 8) for px, py in _spots(t, gap, m)]
+            room = [free(px, py, near + t.any * end + gap / 8, True) for px, py in _spots(t, gap, m)]
             for k in range(n):
                 first = _run(max(0.0, t.speed - x.speed_error), -t.brake, k * x.step)[0] if t.brake > 0 else max(0.0, t.speed - x.speed_error) * k * x.step
                 latest = _run(t.speed + x.speed_error, t.push, min(end, (k + 1) * x.step))[0]
