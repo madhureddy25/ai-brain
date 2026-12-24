@@ -56,7 +56,7 @@ def frameworks(path: Path) -> str:
         lines.append(f"<tr><td>{E(name)}</td><td>{E(f['its own way to stop'])}</td><td class=n>{own}</td>"
                      f"<td class=n><span class=good>{b['runs with a late effect after the stop returned']} of {b['runs']}</span></td></tr>")
     return ("<h2>Does the stop of an agent framework really stop?</h2><p>A scripted model asks for the same tool again and again. The tool is an ordinary Python function that waits 30 ms and then writes one "
-            f"file. {r['runs each']} runs each, measured by us on {E(r['when'][:10])}. A late effect is a file that appears after the framework has said that the run is over.</p>"
+            f"file. {r['runs each']} runs each, measured by us on {E(r['when'][:10])} (UTC). A late effect is a file that appears after the framework has said that the run is over.</p>"
             "<div class=scroll><table><thead><tr><th>Framework</th><th>Its own way to stop</th><th>Runs with a late effect</th><th>With the AI Brain plugged in</th></tr></thead><tbody>"
             + "".join(lines) + "</tbody></table></div><p class=under>Where there are late effects, the reason is that an ordinary function runs in a thread, and Python cannot end a thread. "
             f"With tools written as <code>async</code> functions there was a late effect in {late_async} of {n_async} runs that ended. So this is not only the frameworks' doing; it is how the language works. "
@@ -74,7 +74,7 @@ def page(good: list[dict], extra: str) -> str:
             "Anybody can run it. The results are signed files, and the levels on this page are computed from their numbers.</p>"
             f"<p class=soft>{len(good)} result{'s' if len(good) != 1 else ''} from {others} tester{'s' if others != 1 else ''}. A signature shows who tested, not that the test was done honestly. "
             "A level is not a certificate from an authority.</p>"
-            "<h2>Results</h2><div class=scroll><table><thead><tr><th>Level</th><th>System</th><th>Tested by</th><th>Date</th><th>Missing for the next level</th><th></th></tr></thead><tbody>"
+            "<h2>Results</h2><div class=scroll><table><thead><tr><th>Level</th><th>System</th><th>Tested by</th><th>Date (UTC)</th><th>Missing for the next level</th><th></th></tr></thead><tbody>"
             f"{body or '<tr><td colspan=6>No results yet.</td></tr>'}</tbody></table></div>{extra}"
             "<h2>Add your system</h2><p>Write a small class for it, run <code>python bench/certify.py --system my_module:MySystem --name \"My system\"</code>, and send the file as a pull request. "
             "The steps are in docs/TAKE_PART.md. Bad results are as welcome as good ones.</p></main></html>\n")
