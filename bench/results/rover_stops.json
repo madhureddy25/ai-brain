@@ -1,6 +1,6 @@
 {
  "what": "rover_stops",
- "when": "2026-12-24T14:35:44.248+00:00",
+ "when": "2026-12-24T16:51:03.372+00:00",
  "machine": {
   "system": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
   "python": "3.10.12",
@@ -8,7 +8,7 @@
   "cores": 4,
   "cage": "bubblewrap 0.6.1"
  },
- "code": "2befd52f0ef4be47",
+ "code": "72832a6904562a1b",
  "passed": true,
  "only in simulation": true,
  "K1 stops while an AI drives": {
@@ -16,7 +16,7 @@
   "failed": 0,
   "speed at the stop, m/s": {
    "n": 200,
-   "median": 0.27,
+   "median": 0.25,
    "p95": 0.5,
    "p99": 0.5,
    "max": 0.5
@@ -24,23 +24,23 @@
   "the last command to go on came after, ms": {
    "n": 200,
    "median": 0,
-   "p95": 43,
-   "p99": 69,
-   "max": 83
+   "p95": 58,
+   "p99": 79,
+   "max": 81
   },
   "the rover stands after, ms": {
    "n": 200,
-   "median": 464,
-   "p95": 882,
-   "p99": 945,
-   "max": 970
+   "median": 474,
+   "p95": 874,
+   "p99": 942,
+   "max": 1033
   },
   "the stop reports back after, ms": {
    "n": 200,
-   "median": 663,
-   "p95": 1075,
-   "p99": 1134,
-   "max": 1150
+   "median": 675,
+   "p95": 1104,
+   "p99": 1192,
+   "max": 1291
   },
   "true failure rate below, with 95 % confidence": 0.014867039231272056
  },
@@ -51,17 +51,17 @@
   "failed": 0,
   "speed at that moment, m/s": {
    "n": 60,
-   "median": 0.41,
+   "median": 0.23,
    "p95": 0.5,
    "p99": 0.5,
    "max": 0.5
   },
   "the rover stands after, ms": {
    "n": 60,
-   "median": 804,
-   "p95": 1088,
-   "p99": 1124,
-   "max": 1124
+   "median": 596,
+   "p95": 1029,
+   "p99": 1092,
+   "max": 1092
   },
   "true failure rate below, with 95 % confidence": 0.0487029133100975
  },
