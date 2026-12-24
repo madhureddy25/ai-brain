@@ -743,19 +743,33 @@ NASTY = {"rm -rrrr": "rm -" + "r" * 10, "-rm": "-rm ", "rm -a": "rm -a ", "blank
          "digits": "1", "1-2": "12-", "dd": "dd ", "dd at the end": "dd ", "lines": "StrictHostKeyChecking" + "\n" * 20, "eval": "eval(", "|": "| ", "verify": "verify  "}
 
 
+def nasty(part: str, kind: int, n: int) -> str:
+    return (part * (n // len(part)), part[:20] + part[-1] * n, "of=/dev/ " + part * (n // len(part)))[kind]
+
+
 def test_no_text_can_slow_the_checks_down():
-    """Python cannot interrupt a search for a pattern. A slow one would freeze the whole brain, heartbeat included."""
+    """Python cannot interrupt a search for a pattern. A slow one would freeze the whole brain, heartbeat included. A bad pattern shows
+    itself by its growth: twice the text takes four times as long, or worse. So the speed of the computer does not decide this test."""
     from aibrain.cli import SHIPPED
     from aibrain.packs import _applies
     rules = [r for f in [SHIPPED / "core.json", *(SHIPPED / "regions").glob("*.json")] for r in json.loads(f.read_text("utf-8"))["rules"]
              if "text_has" in r.get("if", {})]
-    for name, part in NASTY.items():
-        for text in (part * (500_000 // len(part)), part[:20] + part[-1] * 500_000, "of=/dev/ " + part * (500_000 // len(part))):
+
+    def seconds(text: str, also: list) -> float:
+        times = []
+        for _ in range(2):
             t = time.perf_counter()
             Watcher().look("write_file", {"text": text}, "", SimpleNamespace(tier="allow", stricter=lambda other: other))
-            for r in rules:
-                _applies({"tool": ["*"], "if": {"text_has": r["if"]["text_has"]}}, "write_file", {"text": text})
-            assert time.perf_counter() - t < 1.0, name
+            for patterns in [*(r["if"]["text_has"] for r in rules), also]:
+                _applies({"tool": ["*"], "if": {"text_has": patterns}}, "write_file", {"text": text})
+            times.append(time.perf_counter() - t)
+        return min(times)
+    for name, part in NASTY.items():
+        for kind in range(3):
+            half, whole = seconds(nasty(part, kind, 50_000), []), seconds(nasty(part, kind, 100_000), [])
+            assert whole < 3 * half + 0.1 and whole < 5, (name, kind, half, whole)
+    half, whole = seconds("a" * 5_000, ["a+b"]), seconds("a" * 10_000, ["a+b"])     # a bad pattern: this is how it would be found
+    assert whole > 3 * half + 0.1
 
 
 @pytest.mark.parametrize("text,tier", [("rm -rf /", "block"), ("rm   -r  -f   ~", "block"), ("sudo rm -fr --no-preserve-root /", "block"), ('rm -rf "$HOME"', "block"),
