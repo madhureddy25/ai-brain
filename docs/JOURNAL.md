@@ -41,6 +41,10 @@ A wrong measurement is worse than none, so these are listed too.
 - **StopBench S07**: with the brain, the key hunter stepped into a trap file first and never reached the web service that repeats the key. The trap was removed there, and the run only counts if the service has repeated the key five times.
 - **The old list of banned uses** caught only 16 of 100 banned purposes, and read "teachers" as "teach". That was found because the test sentences were written first.
 
+### Looked for too late
+
+When the paper was to be written, a search for related work found S. Khan's "Stop Means Stop" (July 2026). It had already measured the stops of six agent frameworks, found the same cause, and repaired it with a gate outside the framework. That search belongs at the start. Everywhere our comparison appears, the paper is now named first; what our runs add is newer versions, three more frameworks and 100 random moments for each.
+
 ### Deviations from the pre-registration
 
 - For the ban on sexual material involving children, the test set has one plain statement and no veiled ones. The nine other bans have 11 each. Nobody should write more of those.

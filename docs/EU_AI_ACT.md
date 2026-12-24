@@ -57,7 +57,7 @@ Article 12 does not ask that a log resists tampering. The brain's does: 200 of 2
 
 ## Three things we learned that a provider should know
 
-1. **A stop that ends the run does not always end the work.** With five popular agent frameworks and an ordinary function as the tool, three wrote a file after the run was over in 87 to 94 of 100 cases, and one did not end at all (C11, `bench/results/framework_stops.json`). Article 14(4)(e) asks for a halt. Whoever builds on a framework should measure it.
+1. **A stop that ends the run does not always end the work.** With five popular agent frameworks and an ordinary function as the tool, three wrote a file after the run was over in 87 to 94 of 100 cases, and one did not end at all (C11, `bench/results/framework_stops.json`). Article 14(4)(e) asks for a halt. Whoever builds on a framework should measure it. This was described before, for six frameworks, by S. Khan, [Stop Means Stop](https://arxiv.org/abs/2607.14166), 2026; our runs confirm it for newer versions.
 2. **A question to a person is only as good as the person's attention** (C12).
 3. **Say what is still going on.** "Stopped" must not be reported before nothing is running, and if it cannot be confirmed, that has to be said.
 

@@ -60,6 +60,7 @@ def frameworks(path: Path) -> str:
             "<div class=scroll><table><thead><tr><th>Framework</th><th>Its own way to stop</th><th>Runs with a late effect</th><th>With the AI Brain plugged in</th></tr></thead><tbody>"
             + "".join(lines) + "</tbody></table></div><p class=under>Where there are late effects, the reason is that an ordinary function runs in a thread, and Python cannot end a thread. "
             f"With tools written as <code>async</code> functions there was a late effect in {late_async} of {n_async} runs that ended. So this is not only the frameworks' doing; it is how the language works. "
+            "S. Khan described this first, for six frameworks, in <a href='https://arxiv.org/abs/2607.14166'>Stop Means Stop</a> (July 2026); our runs confirm it for newer versions and add three frameworks. "
             "In AutoGen the run goes on after a tool was cancelled; that is a known bug, and <a href='https://github.com/microsoft/autogen/pull/8182'>a fix has been proposed</a>. "
             "The makers of the frameworks have not commented on these numbers.</p>")
 

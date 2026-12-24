@@ -18,6 +18,8 @@ thank you for the draft. My comments are about one thing: how an agent is stoppe
 | AutoGen 0.7.5 | cancellation token | the run did not end within 2 seconds in any of 100 runs (known, a fix is proposed) |
 | smolagents 1.26.1 | `agent.interrupt()` | 0 of 100 (it waits for the tool) |
 
+The same was described before me by S. Khan for six frameworks, together with a repair: "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives", arXiv:2607.14166 (2026). My runs confirm it for newer versions and add Pydantic AI, AutoGen and smolagents.
+
 The cause is mostly the programming language: the function runs in a thread, and a thread cannot be ended from outside. With tools written as `async` functions there was no late effect after the end of a run. So the developer of an agent cannot see from the framework's documentation whether a halt is a halt. It has to be measured.
 
 | No. | Section, lines | Comment | Suggested change |

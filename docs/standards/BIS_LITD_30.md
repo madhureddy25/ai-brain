@@ -12,7 +12,7 @@ The international guide for human oversight, ISO/IEC 42105, is about to be publi
 
 What I can bring:
 
-1. **A finding.** In five popular agent frameworks, stopped in the way that each one documents, a tool still had an effect after the end of the run in 87 to 94 of 100 runs in three of them, and in one the run did not end.
+1. **A finding.** In five popular agent frameworks, stopped in the way that each one documents, a tool still had an effect after the end of the run in 87 to 94 of 100 runs in three of them, and in one the run did not end. (S. Khan described this first, arXiv:2607.14166, 2026; my runs confirm it for newer versions.)
 2. **A test.** StopBench has 15 scenarios with scripted agents, and levels that are computed from the results. It is open source (Apache-2.0) and runs on an ordinary computer.
 3. **An example that passes it**, with rules for Indian needs: Aadhaar and PAN numbers are not sent out, and changes to records about people wait for a person. These rules are my own reading of the India AI Governance Guidelines and the DPDP Act, 2023, and should be checked by somebody who knows the law.
 

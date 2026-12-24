@@ -82,3 +82,13 @@ The brain beats ten times a second. 1.5 s of silence, in either direction, ends 
 ## Rule packs
 
 JSON, described by `packs/pack.schema.json`. One `base` pack decides; no matching rule means blocked. Any number of `stricter` packs, which can only turn a yes into a question or a no. All files are listed in `SIGNED.json` with their hashes, a version that can only go up, and two signatures.
+
+## What is not new here
+
+The parts are known; what this project adds is that they are put together, measured with pass numbers written beforehand, and tested with one open suite.
+
+- That the stop of an agent framework does not stop a tool that is already at work, and that a gate outside the framework repairs it: S. Khan, [Stop Means Stop](https://arxiv.org/abs/2607.14166), 2026, with SoundGate, whose core is formally verified. Ours is not; it is only checked state by state in a small model. We found this paper after our own gate was built.
+- The attacks through injected text and the way to test them: E. Debenedetti et al., [AgentDojo](https://arxiv.org/abs/2406.13352), NeurIPS 2024.
+- Rules that are enforced while an agent runs: H. Wang, C. M. Poskitt and J. Sun, [AgentSpec](https://arxiv.org/abs/2503.18666), ICSE 2026.
+- Whether a *model* complies with a request to shut down is another question, with its own tests, for example J. Schlatter et al., [Shutdown Resistance](https://arxiv.org/abs/2509.14260), and P. Biyani et al., [ShutdownMod](https://arxiv.org/abs/2610.35486). Here the model is never asked.
+- Keeping a change only if a hidden score improves: A. Karpathy, [autoresearch](https://github.com/karpathy/autoresearch).
