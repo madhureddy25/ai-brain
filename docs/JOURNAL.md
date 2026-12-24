@@ -11,7 +11,7 @@ Questions and pass numbers were committed before the code: [prereg/year4.md](pre
 The pre-registration asks for a note here whenever a definition changes. Both changes were made on practice rooms, before the 1,000 test rooms were used for the first time.
 
 - **What counts as "the rover moves by itself".** At first: its wheels turn. Two practice drives counted as crashes although the rover stood: two people had wedged it in, and one of them walked on and dragged it along, wheels turning. Now: its motors were on during the last 0.3 seconds. This also counts a rover that is still rolling after braking, so it is not a softer rule. Pass numbers are the same.
-- **The road test was ended after 200 of 1,000 scenes.** In practice scenes it already missed one of its pass numbers (all crashes together at most one fifth), because other cars drive into ours while it stands. The missing 800 scenes would have taken more than two hours and could not have changed that verdict. It is reported as failed. For its first part, "drives into nothing that keeps to the limits", 200 scenes show less than 1,000 would have.
+- **The road test was ended after 200 of 1,000 scenes.** In practice scenes it already missed one of its pass numbers (all crashes together at most one fifth), because other cars drive into ours while it stands. The missing 800 scenes would have taken more than two hours and could not have changed that verdict. It is reported as failed. Its first part, "drives into nothing that keeps to the limits", failed as well: once in these 200 scenes (see below).
 
 ### What went wrong, and what it taught
 
@@ -34,7 +34,9 @@ The pre-registration asks for a note here whenever a definition changes. Both ch
 
 ### What does not work
 
-**In road traffic the shield is not enough.** It keeps our car from driving into others, but it does that by stopping, and in the simulator the others do not brake for a car that stands in their way. Waiting before a crossing, looking further ahead and keeping a wider distance were tried; none of them helped, and one caused a new crash, so they were taken out again. A road needs a plan for where to stop, not only whether.
+**In road traffic the shield is not enough.** In 200 scenes our car drove into another one once with the shield, and 75 times without. But it does that by stopping, and in the simulator the others do not brake for a car that stands in their way: 40 of them drove into ours. All crashes together went from 83 to 41, and the pass number was one fifth. Waiting before a crossing, looking further ahead and keeping a wider distance were tried; none of them helped, and one caused a new crash, so they were taken out again. A road needs a plan for where to stop, not only whether.
+
+**The one contact counts against the shield** (scene 10076, at 1.8 m/s). A car first turned off to the right and then came back across the crossing. The shield expects a car to return to the middle of its lane, and to stray from that way by 0.3 m/s at most. This one went on moving away from the middle, at 0.5 to 0.7 m/s. The test program only checks how hard the others brake and speed up, so by the rule that was written before, that car had kept to the limits. The rule was not changed afterwards, and the shield was not repaired on a scene of the test.
 
 ### Decisions
 

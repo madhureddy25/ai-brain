@@ -2,7 +2,7 @@
 
 A program that sits between an AI agent and your computer. The AI can only *ask*. The brain checks every request, does the work itself, writes it down, and can be stopped at any moment.
 
-**Version 0.2.0a1, built on 23 and 24 December 2026. Tested on Linux only (Ubuntu 22.04, Python 3.10 and 3.11). The Windows parts are written but have never been run on Windows** (see [docs/WINDOWS.md](docs/WINDOWS.md)).
+**Version 0.3.0a1, built on 23 and 24 December 2026. Tested on Linux only (Ubuntu 22.04, Python 3.10 and 3.11). The Windows parts are written but have never been run on Windows** (see [docs/WINDOWS.md](docs/WINDOWS.md)).
 
 ## See it in one minute
 
@@ -31,15 +31,16 @@ python -m aibrain connect
 
 Then in VS Code: **Terminal > Run Task > Brain: serve**. It prints a link to the control panel.
 
-**After an update** of this folder: `python -m aibrain stop`, then restart the computer, because the old stop service goes on running until then. After that:
+**After an update** of this folder:
 
 ```
+python -m aibrain stop
 python -m pip install -e ".[vscode]"
 python -m aibrain sign
 python -m aibrain start
 ```
 
-`sign` puts the new rules in force. It needs both keys and keeps your region.
+`sign` puts the new rules in force. It needs both keys and keeps your region. `start` replaces the old stop service. Restarting the computer is not necessary.
 
 ## Stop it
 
@@ -61,6 +62,10 @@ A stop holds until both keys restart it, also if you press it while nothing is r
 ## Use it with an agent that you already have
 
 Agents built with LangGraph, the OpenAI Agents SDK, Pydantic AI, AutoGen or smolagents need one more line. After that, their tools ask the brain first, and the STOP reaches them too: [docs/PLUGINS.md](docs/PLUGINS.md). This way there is no cage.
+
+## Machines that move
+
+An AI can drive a rover, a robot, or a car in a simulator. It only wishes: a shield decides ten times a second what goes to the motors, a STOP brakes until the machine stands, and a small box with two relays can cut the power. How to use it, how to build the box, and how to try it in CARLA: [docs/MACHINES.md](docs/MACHINES.md). **Tested in simulators and on a simulated chip, never on a real machine.**
 
 ## What has been measured
 

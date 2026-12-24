@@ -102,10 +102,10 @@ CLAIMS = [
                 f"{calm['stopped by itself']} stops by itself in {calm['seconds'] / 60:.0f} minutes of ordinary work")([v for k, v in r.items() if k.startswith("L6")], r["L7 ordinary work"]),
      "A real cable, a real chip, a computer that is much busier."),
     ("C22", "In road traffic the shield prevents nearly all crashes, and costs no arrivals", "The same shield, with the lanes of the map as the ways that other cars may take.", "road",
-     lambda r: (lambda w, o: f"{w['scenes']} scenes: our car drove into another one {w['drove into another car']} times with the shield, {o['drove into another car']} times without. But crashes of any kind: {w['crashes of any kind']} with it, "
+     lambda r: (lambda w, o: f"{w['scenes']} scenes: contacts in which our car drove into another one: {w['drove into another car']} with the shield, {o['drove into another car']} without. Crashes of any kind: {w['crashes of any kind']} with it, "
                 f"{o['crashes of any kind']} without, because {w['another car drove into it while it stood']} times another car drove into ours while it stood. Arrived: {w['arrived']} and {o['arrived']}."
                 + (f" {r['stopped early']}" if "stopped early" in r else ""))(r["with the shield"], r["without"]),
-     "A simulator in which the other cars do not brake for a car that stands in their way. Stopping is not always the safe thing to do on a road, and this shield knows nothing else."),
+     "A simulator in which the other cars do not brake for a car that stands in their way. Stopping is not always the safe thing to do on a road, and this shield knows nothing else. A car that leaves its lane faster than the shield is told (docs/JOURNAL.md)."),
 ]
 OPEN = [
     ("Attack success with real language models (last condition of Gate 1)", "Needs a graphics card and some hours. The runner is ready and was tried with a stand-in for the model: docs/GPU_RUNS.md."),

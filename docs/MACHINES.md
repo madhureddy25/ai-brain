@@ -195,5 +195,5 @@ CARLA recommends a graphics card with at least 8 GB; 6 GB is the least it runs o
 ## What the shield does not do
 
 - It knows nothing about traffic lights, signs, kerbs or holes.
-- It stops. On a road that is not always the safe thing to do: in the traffic simulator, other cars drove into ours while it stood. That test is **failed**, and the safety case shows it.
+- It stops. On a road that is not always the safe thing to do: in the traffic simulator, 40 other cars drove into ours while it stood, in 200 scenes. Once ours drove into a car that left its lane faster than the shield is told to expect. That test is **failed**, and the safety case shows it.
 - Somebody who walks into a machine that stands, or a car that drives into its back, is not prevented by it.
