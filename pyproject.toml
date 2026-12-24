@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aibrain"
-version = "0.2.0a1"
+version = "0.3.0a1"
 description = "Sits between an AI agent and the world: stop, gate, log, cage."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,6 +13,7 @@ dependencies = ["cryptography>=42"]
 
 [project.optional-dependencies]
 vscode = ["mcp>=2.3,<3"]
+machine = ["pyserial>=3.5"]                          # only on Windows: the cable to the stop box
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.13", "mcp>=2.3,<3"]
 plugins = ["langgraph>=1.2", "langchain>=1.4", "openai-agents>=0.29", "pydantic-ai-slim>=2.54", "autogen-agentchat>=0.7.5", "autogen-ext>=0.7.5", "smolagents>=1.26", "inspect-ai>=0.3.280",
            "agent-client-protocol<1"]                    # inspect-ai 0.3.280 does not work with 1.x

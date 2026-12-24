@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"flag"
 	"fmt"
@@ -29,6 +30,8 @@ import (
 const (
 	deadAfter = 1500 * time.Millisecond // of silence, before a brain counts as dead
 	fullCheck = 30 * time.Second        // between two complete readings of the log
+	longRest  = 10 * time.Second        // the longest time that a machine may ask for, to brake until it stands
+	version   = "0.3.0"
 	maxLine   = 1_000_000
 )
 
@@ -116,6 +119,13 @@ type Brain struct {
 	gone     bool
 }
 
+// Box is a stop box: a small chip with relays between the battery and the motors of a machine.
+type Box struct {
+	name string
+	key  []byte
+	on   bool
+}
+
 type Core struct {
 	mu      sync.Mutex
 	changed chan struct{} // closed and replaced whenever something changes, for those who wait
@@ -129,6 +139,9 @@ type Core struct {
 	who     string
 	tick    time.Time // renewed ten times a second; an old value means that we stood still
 	brains  map[string]*Brain
+	boxes   map[*Box]bool
+	rest    map[int64]time.Duration // open actions of machines that move: how long until they stand
+	print   string                  // fingerprint of this program. After an update it tells an old service from a new one
 }
 
 func newCore(home string) (*Core, error) {
@@ -152,9 +165,23 @@ func newCore(home string) (*Core, error) {
 		return nil, err
 	}
 	c := &Core{home: home, latch: filepath.Join(home, "state", "STOPPED"), token: randomHex(24), trust: trust, state: newState(), log: log,
-		why: "not started yet", tick: time.Now(), brains: map[string]*Brain{}, changed: make(chan struct{})}
+		why: "not started yet", tick: time.Now(), brains: map[string]*Brain{}, boxes: map[*Box]bool{}, rest: map[int64]time.Duration{},
+		print: ownPrint(), changed: make(chan struct{})}
 	c.load()
 	return c, nil
+}
+
+func ownPrint() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
 }
 
 func (c *Core) latched() bool {
@@ -267,6 +294,7 @@ func (c *Core) stop(level, who, why string) object {
 	if level == Finish {
 		left = c.killAll()
 	}
+	left = append(left, c.powerOff()...)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return object{"ok": true, "mode": c.state.mode, "changed": changed, "open_at_stop": open, "forced": forced, "going_on": goingOn, "still_alive": left, "saved": saved,
@@ -274,10 +302,14 @@ func (c *Core) stop(level, who, why string) object {
 }
 
 // drain waits until no action is open. Whoever still holds one after that is ended; but a pause ends nobody, so there the
-// action goes on to its end. Returns how many were cut off, and how many go on.
+// action goes on to its end. A machine that moves gets the time it needs to brake. Returns how many were cut off, and how
+// many go on.
 func (c *Core) drain(limit time.Duration, force bool) (int, int) {
-	end := time.Now().Add(limit)
 	c.mu.Lock()
+	for n := range c.state.permits {
+		limit = max(limit, c.rest[n])
+	}
+	end := time.Now().Add(limit)
 	for len(c.state.permits) > 0 && time.Now().Before(end) {
 		ch := c.changed
 		c.mu.Unlock()
@@ -311,6 +343,67 @@ func (c *Core) drain(limit time.Duration, force bool) (int, int) {
 		n += c.state.void(w)
 	}
 	return n, len(c.state.permits)
+}
+
+// ---------------------------------------------------------------------------------------------- stop boxes
+
+// mayHavePower: the motors may stay on while things may run, and until an action is over that a softer stop lets finish.
+func (c *Core) mayHavePower() bool {
+	return c.state.mode == Run || (c.state.mode == Pause || c.state.mode == Finish) && len(c.state.permits) > 0
+}
+
+// powerOff: after a stop, every box that was on has to say that its relays are open. Whoever does not is named.
+func (c *Core) powerOff() []string {
+	end := time.Now().Add(500 * time.Millisecond)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for {
+		on := []string{}
+		for b := range c.boxes {
+			if b.on && !c.mayHavePower() {
+				on = append(on, fmt.Sprintf("the motors behind the stop box '%s' (it has not said that they are off)", b.name))
+			}
+		}
+		if len(on) == 0 || !time.Now().Before(end) {
+			sortStrings(on)
+			return on
+		}
+		ch := c.changed
+		c.mu.Unlock()
+		select {
+		case <-ch:
+		case <-time.After(time.Until(end)):
+		}
+		c.mu.Lock()
+	}
+}
+
+func (c *Core) boxRequest(b *Box, m object) object {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch text(m, "op") {
+	case "ask": // the box has asked a question that nobody can guess: the answer needs its key
+		question, err := hex.DecodeString(text(m, "question"))
+		if err != nil || len(question) == 0 {
+			return no("bad request (no question)")
+		}
+		if time.Since(c.tick) > deadAfter {
+			c.stoodStill()
+		}
+		if !c.mayHavePower() {
+			return object{"ok": false, "mode": c.state.mode}
+		}
+		h := hmac.New(sha256.New, b.key)
+		h.Write(append([]byte("a"), question...))
+		return object{"ok": true, "answer": hex.EncodeToString(h.Sum(nil))[:16]}
+	case "says":
+		b.on, _ = m["on"].(bool)
+		c.write("box", object{"name": b.name, "says": cut(text(m, "text"), 80)})
+		c.tell()
+		return object{"ok": true}
+	default:
+		return no("unknown request of a stop box")
+	}
 }
 
 func (c *Core) endBrain(b *Brain) {
@@ -477,7 +570,12 @@ func (c *Core) status() object {
 	if c.log.problem != "" {
 		problem = c.log.problem
 	}
-	return object{"ok": true, "mode": c.state.mode, "epoch": c.state.epoch, "why": c.why, "who": c.who, "open": len(c.state.permits), "log_lines": c.log.count,
+	boxes := []any{}
+	for b := range c.boxes {
+		boxes = append(boxes, object{"name": b.name, "on": b.on})
+	}
+	return object{"ok": true, "mode": c.state.mode, "epoch": c.state.epoch, "why": c.why, "who": c.who, "program": "go " + version, "print": c.print, "boxes": boxes,
+		"open": len(c.state.permits), "log_lines": c.log.count,
 		"log_head": c.log.head, "log_problem": problem, "pid": os.Getpid(), "brains": brains}
 }
 
@@ -543,6 +641,10 @@ func (c *Core) brainRequest(b *Brain, m object) object {
 		if action == nil {
 			return no("bad request (no action)")
 		}
+		seconds, known := asFloat(m["rest"])
+		if m["rest"] != nil && !known {
+			return no("bad request (rest)")
+		}
 		if time.Since(c.tick) > deadAfter {
 			c.stoodStill()
 		}
@@ -558,6 +660,12 @@ func (c *Core) brainRequest(b *Brain, m object) object {
 			c.state.end(n, b.id)
 			return refused()
 		}
+		for k := range c.rest {
+			if _, open := c.state.permits[k]; !open {
+				delete(c.rest, k)
+			}
+		}
+		c.rest[n] = min(longRest, max(0, time.Duration(seconds*float64(time.Second))))
 		return object{"ok": true, "no": n}
 	case "end":
 		n, ok := number(m, "no")
@@ -658,6 +766,10 @@ func (c *Core) serve(conn net.Conn) {
 		c.pulse(conn, r, send, text(hello, "brain"))
 		return
 	}
+	if text(hello, "role") == "box" {
+		c.box(conn, r, send, cut(or(text(hello, "name"), "machine"), 60))
+		return
+	}
 	conn.SetDeadline(time.Time{})
 	var b *Brain
 	if text(hello, "role") == "brain" {
@@ -719,6 +831,38 @@ func (c *Core) serve(conn net.Conn) {
 	}
 }
 
+func (c *Core) box(conn net.Conn, r *bufio.Reader, send func(object) bool, name string) {
+	key, err := os.ReadFile(filepath.Join(c.home, "keys", "box.key"))
+	if err != nil {
+		send(no("There is no key for a stop box yet. Make one with: aibrain box key"))
+		return
+	}
+	b := &Box{name: name, key: key}
+	c.mu.Lock()
+	c.boxes[b] = true
+	mode := c.state.mode
+	c.mu.Unlock()
+	defer func() { // without us the box hears nothing, so it switches the motors off by itself
+		c.mu.Lock()
+		delete(c.boxes, b)
+		if b.on {
+			c.write("box", object{"name": name, "says": "contact lost while the motors were on"})
+		}
+		c.tell()
+		c.mu.Unlock()
+	}()
+	if !send(object{"ok": true, "mode": mode}) {
+		return
+	}
+	for {
+		conn.SetDeadline(time.Now().Add(5 * time.Second))
+		m, ok := readLine(r)
+		if !ok || !send(c.boxRequest(b, m)) {
+			return
+		}
+	}
+}
+
 // pulse is the heartbeat. The brain beats, we answer with the current mode. Either side going quiet ends the agents.
 func (c *Core) pulse(conn net.Conn, r *bufio.Reader, send func(object) bool, id string) {
 	c.mu.Lock()
@@ -766,11 +910,11 @@ func verifyLog(home string) int {
 
 func run() int {
 	home := flag.String("home", "", "the brain's own folder")
-	version := flag.Bool("version", false, "show the version and exit")
+	showVersion := flag.Bool("version", false, "show the version and exit")
 	verify := flag.Bool("verify", false, "check the current log and exit: 0 good, 1 damaged")
 	flag.Parse()
-	if *version {
-		fmt.Println("aibrain-core 0.2.0")
+	if *showVersion {
+		fmt.Println("aibrain-core " + version)
 		return 0
 	}
 	if *home == "" {

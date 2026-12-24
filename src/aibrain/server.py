@@ -36,6 +36,7 @@ KINDS = {"act": lambda d: f"{d['agent']} {_did(d, 0)}" + (f" (allowed by {d['by'
          "answered": lambda d: f"Answer: {'yes' if d['yes'] else 'no'}, from {d['by']}",
          "trap": lambda d: f"{d['agent']} opened a trap file: {d['path']}",
          "memory": lambda d: f"{d['agent']} used {d['mb']} MB of memory and was ended",
+         "box": lambda d: f"Stop box {d['name']}: {d['says']}",
          "thinker": lambda d: f"The accepted version of thinker.py is not used: {d['why']}",
          "flood": lambda d: f"{d['agent']} asked too many questions and was ended",
          "stop": lambda d: f"STOP ({d['level']}) by {d['who']}: {d['why']}",

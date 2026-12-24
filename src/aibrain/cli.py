@@ -13,7 +13,7 @@ from pathlib import Path
 from . import __version__, client
 from . import cage as cages
 from .keys import Signer
-from .util import IS_WIN, Refused, home_dir, read_json
+from .util import IS_WIN, Refused, atomic_write, canon, home_dir, read_json
 
 SHIPPED = Path(__file__).resolve().parents[2] / "packs"
 
@@ -52,12 +52,25 @@ def cmd_init(home: Path, a) -> int:
     return 0
 
 
+def _news(home: Path, s: dict) -> None:
+    """What an owner should know after an update of this folder."""
+    from .setup import not_in_force
+    if s["mode"] == "run" and client.outdated(home, s):
+        say("The stop service that runs is from an older version. To change over: aibrain stop, then aibrain start.")
+    if files := not_in_force(home, SHIPPED):
+        say(f"The rules in this folder are not the ones in force ({', '.join(files)}). To put them in force: aibrain sign")
+
+
 def cmd_start(home: Path, a) -> int:
-    client.ensure_core(home)
-    s = client.once(home, "status")
+    s = client.ensure_core(home)
     if s["mode"] == "run":
         say("It is already running.")
+        _news(home, s)
         return 0
+    if client.outdated(home, s) and client.end_stopped_service(home):       # everything is stopped, so nobody misses it
+        s = client.ensure_core(home)
+        say("The stop service was from an older version. The new one runs now.")
+    _news(home, s)
     say(f"It is stopped. Reason: {s['why']}")
     if s["log_problem"]:
         say("The damaged log will be kept as evidence and a new one will begin.")
@@ -94,7 +107,10 @@ def cmd_status(home: Path, a) -> int:
     say({"run": "Running", "pause": "Paused", "finish": "Stopped", "kill": "Stopped"}[s["mode"]] + (f": {s['why']}" if s["why"] else ""))
     for b in s["brains"]:
         say(f"  {b['name']}: {', '.join(b['agents']) or 'no agents'}")
+    for b in s.get("boxes", []):
+        say(f"  stop box {b['name']}: motors {'on' if b['on'] else 'off'}")
     say(f"  log: {s['log_lines']} lines, {s['log_problem'] or 'good'}")
+    _news(home, s)
     p = read_json(home / "run" / "panel.json")
     if p and any(b["name"] == "serve" for b in s["brains"]):       # the file may be left over from a crash
         say(f"  panel: {p['url']}")
@@ -283,6 +299,25 @@ def cmd_core(home: Path, a) -> int:
     return 0
 
 
+def cmd_box(home: Path, a) -> int:
+    from . import box
+    if a.what == "key":
+        box.new_key(home, a.port, say)
+        return 0
+    if not (home / "keys" / "box.key").exists():
+        raise Refused(f"The box has no key yet. Make one: aibrain box key --port {a.port}")
+    client.ensure_core(home)
+    if a.what == "check":
+        ms = box.measure(home, a.port, _signers(home, a), a.times, say)
+        entry = {"hardware stop": {"times": len(ms), "slowest ms": round(max(ms), 1), "how measured": "aibrain box check, on the real machine: from pressing STOP until the box said that its relays are open"}}
+        atomic_write(Path("stopbox-times.json"), canon({**entry, "ms": [round(x, 1) for x in ms]}))
+        say(f"{len(ms)} stops: slowest {max(ms):.0f} ms. {'Below 100 ms, as the plan asks.' if max(ms) < 100 else 'NOT below 100 ms.'} Saved: stopbox-times.json")
+        return 0 if max(ms) < 100 else 1
+    say(f"The stop box at {a.port} is connected. Its green button switches the motors on. End with Ctrl+C: that switches them off.")
+    box.Carrier(home, box.Cable(a.port), a.name, say).run()
+    return 0
+
+
 def cmd_learn(home: Path, a) -> int:
     from .learn import cli
     return cli(home, a, _signers, say)
@@ -353,6 +388,12 @@ def main(argv=None) -> int:
     p.add_argument("what", choices=["check", "use", "off"])
     p = add("core", cmd_core, "Show or choose the program of the stop service: python, go, or a path. Choosing needs both keys")
     p.add_argument("program", nargs="?")
+    keys(p)
+    p = add("box", cmd_box, "Connect a stop box: relays that cut the power of a machine")
+    p.add_argument("what", choices=["run", "key", "check"], help="run: connect it. key: give it a new key. check: measure real stop times; needs both keys")
+    p.add_argument("--port", required=True, help="for example COM5, or /dev/ttyUSB0")
+    p.add_argument("--name", default="machine")
+    p.add_argument("--times", type=int, default=20)
     keys(p)
     p = add("learn", cmd_learn, "Learn from your answers and improve the second checker")
     p.add_argument("what", choices=["status", "loop", "suggest", "install", "code", "accept"], nargs="?", default="status",

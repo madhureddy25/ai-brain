@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from .core import DEAD_AFTER, alive, describe_pid, kill
+from .core import DEAD_AFTER, alive, describe_pid, fingerprint, kill
 from .keys import Signer, Trust
 from .util import IS_WIN, Refused, atomic_write, canon, drop_lock, private_dir, read_json, sha, take_lock
 
@@ -126,6 +126,15 @@ def end_stopped_service(home: Path) -> bool:
             time.sleep(0.01)
         return not alive(service)
     return True
+
+
+def outdated(home: Path, status: dict) -> bool:
+    """Is the service that answers another version than the one that would be started now? That is so after an update."""
+    chosen = read_json(home / "core_program.json")
+    try:
+        return status.get("print") != (fingerprint() if chosen is None else chosen["body"]["sha256"][:16])
+    except (KeyError, TypeError):
+        return False
 
 
 def service_program(home: Path) -> list[str]:

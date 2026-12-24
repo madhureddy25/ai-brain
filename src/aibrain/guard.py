@@ -201,12 +201,12 @@ class Guard:
         self.brain.host.plug(name, kind, strangers, describe)
 
     # ---------------------------------------------------------------- one call
-    def _begin(self, name: str, args: dict, gone: Callable[[], bool] = lambda: False) -> Permit:
+    def _begin(self, name: str, args: dict, gone: Callable[[], bool] = lambda: False, rest: float = 0.0) -> Permit:
         try:
             plain = as_plain(args)
             if len(canon(plain)) > MOST:
                 raise Refused("The arguments are too long.")
-            return self.brain.begin(self.agent, name, plain, gone=gone)
+            return self.brain.begin(self.agent, name, plain, gone=gone, rest=rest)
         except client.CoreGone as e:
             self.brain._lost_core(str(e))
             raise Stopped(self.brain._stopped_text()) from e

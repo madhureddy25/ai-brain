@@ -4,6 +4,7 @@ package main
 // These are the few things that are easier to see from inside.
 
 import (
+	"encoding/json"
 	"os/exec"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ func testCore(t *testing.T) *Core {
 		t.Fatal(err)
 	}
 	log.open()
-	c := &Core{latch: t.TempDir() + "/STOPPED", state: newState(), log: log, brains: map[string]*Brain{}, changed: make(chan struct{}), tick: time.Now()}
+	c := &Core{latch: t.TempDir() + "/STOPPED", state: newState(), log: log, brains: map[string]*Brain{}, boxes: map[*Box]bool{}, rest: map[int64]time.Duration{}, changed: make(chan struct{}), tick: time.Now()}
 	c.state.mode = Run
 	return c
 }
@@ -59,6 +60,34 @@ func TestAPauseEndsNobody(t *testing.T) {
 	case <-over:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the stop has not ended the program")
+	}
+}
+
+func TestTheMotorsHaveNoPowerAfterAStop(t *testing.T) {
+	c := testCore(t)
+	box, brain := &Box{name: "rover", key: []byte("k")}, &Brain{id: "1", name: "b", targets: map[string]Target{}, beat: time.Now()}
+	c.boxes[box] = true
+	c.brains["1"] = brain
+	ask := func() bool { return c.boxRequest(box, object{"op": "ask", "question": "00ff"})["ok"] == true }
+	if !ask() || c.boxRequest(box, object{"op": "ask", "question": "zz"})["ok"] == true {
+		t.Fatal("only a real question gets an answer, and only while things may run")
+	}
+	c.brainRequest(brain, object{"op": "begin", "action": object{"tool": "drive"}})
+	wait[Pause] = 50 * time.Millisecond
+	if c.stop(Pause, "x", "y"); !ask() {
+		t.Fatal("what a pause lets finish needs its power until then")
+	}
+	c.brainRequest(brain, object{"op": "end", "no": json.Number("1")})
+	if ask() {
+		t.Fatal("power during a pause, although nothing is open any more")
+	}
+	c.boxRequest(box, object{"op": "says", "on": true, "text": "motors on"})
+	if left := c.stop(Kill, "x", "y")["still_alive"].([]string); len(left) != 1 || ask() {
+		t.Fatal("a box that has not said that it is off has to be named", left)
+	}
+	c.boxRequest(box, object{"op": "says", "on": false, "text": "motors off"})
+	if left := c.powerOff(); len(left) != 0 {
+		t.Fatal(left)
 	}
 }
 

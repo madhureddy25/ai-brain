@@ -144,6 +144,15 @@ func number(o object, key string) (int64, bool) {
 	return i, err == nil
 }
 
+func asFloat(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil
+}
+
 func child(o object, key string) object {
 	c, _ := o[key].(object)
 	return c

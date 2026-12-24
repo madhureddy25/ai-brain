@@ -35,6 +35,17 @@ def install_packs(home: Path, source: Path, signers: list[Signer], regions: list
     return {**sign_packs(folder, signers), "dropped": [p.stem for p in gone]}
 
 
+def not_in_force(home: Path, source: Path) -> list[str]:
+    """The rule packs of this folder that differ from the signed ones: after an update, or because somebody changed them."""
+    try:
+        signed = {p.name: p.read_bytes() for p in pack_files(home / "packs")}
+        always = {p.name: p.read_bytes() for p in pack_files(source)}
+        regions = {p.name: p.read_bytes() for p in pack_files(source / "regions") if p.name in signed}
+    except OSError:
+        return []
+    return sorted(n for n, text in {**always, **regions}.items() if signed and signed.get(n) != text)
+
+
 GO = Path(__file__).resolve().parents[2] / "core-go" / "bin"
 
 

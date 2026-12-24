@@ -205,9 +205,10 @@ class Brain:
         except Exception as e:                              # a request so odd, or a slip of ours: the answer is no, and the brain goes on
             return {"ok": False, "refused": f"This request could not be handled ({type(e).__name__}), so nothing was done."}
 
-    def begin(self, agent: Agent, tool, args, why="", gone: Callable[[], bool] = lambda: False) -> Permit:
+    def begin(self, agent: Agent, tool, args, why="", gone: Callable[[], bool] = lambda: False, rest: float = 0.0) -> Permit:
         """Everything that comes before the work: the checks, the question to a person, the line in the log, the permit.
-        `gone` says that nobody waits for this action any more."""
+        `gone` says that nobody waits for this action any more. `rest`: a machine that moves needs up to so many seconds to
+        come to a stand, and a stop gives it that time."""
         if os.getpid() != self.pid:                         # after a fork both halves would talk on the same line
             raise Refused("This program has split in two, and only the first part is connected to the brain. Connect the other part by itself.")
         if agent.finished:
@@ -235,11 +236,11 @@ class Brain:
             before = self.work.look() if agent.seen else None       # and whatever it writes or renames may hold it
         if gone():
             raise Refused("Nobody waits for this any more, so it was not done.")
-        r = self.link.ask("begin", action={**self._short(agent, a, d), "by": by})
+        r = self.link.ask("begin", action={**self._short(agent, a, d), "by": by}, rest=rest)
         if not r["ok"]:
             self.link.mode, self.link.why = r.get("mode", KILL), r.get("why", "")
             if self.link.mode == PAUSE:                     # paused at the last moment: wait, then start over
-                return self.begin(agent, tool, args, why, gone)
+                return self.begin(agent, tool, args, why, gone, rest)
             raise Stopped(self._stopped_text())
         if self.dead:                                       # the permit came too late: we had already given up on the stop service
             raise Stopped(self._stopped_text())

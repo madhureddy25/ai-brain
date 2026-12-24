@@ -1,0 +1,193 @@
+"""The cable between the stop service and a stop box.
+
+A stop box is a small chip with two relays between the battery and the motors (machines/stopbox, docs/MACHINES.md). Many times
+a second it asks a question that nobody can guess. This program carries the question to the stop service and the answer back.
+It knows no key and decides nothing: if it breaks, hangs or is ended, the box hears nothing and switches the motors off.
+"""
+from __future__ import annotations
+
+import os
+import random
+import secrets
+import select
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from . import client
+from .util import Refused, atomic_write, private_dir
+
+SPEED = 115200
+
+
+class Cable:
+    """A serial line. On Windows it needs the package pyserial; elsewhere Python can do it alone."""
+
+    def __init__(self, port: str) -> None:
+        self._rest, self._fd, self._serial = b"", -1, None
+        if sys.platform == "win32":
+            try:
+                import serial
+            except ImportError as e:
+                raise Refused('The package pyserial is missing. Install it with: python -m pip install "pyserial>=3.5"') from e
+            self._serial = serial.Serial(port, SPEED, timeout=0.05, write_timeout=0.2)
+        else:
+            import termios
+            self._fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+            a = termios.tcgetattr(self._fd)
+            a[0], a[1], a[2], a[3] = 0, 0, termios.CS8 | termios.CREAD | termios.CLOCAL, 0
+            a[4] = a[5] = termios.B115200
+            termios.tcsetattr(self._fd, termios.TCSANOW, a)
+
+    def line(self, wait: float = 0.05) -> str | None:
+        """The next whole line, or None if nothing comes in time."""
+        end = time.monotonic() + wait
+        while b"\n" not in self._rest:
+            left = end - time.monotonic()
+            if left <= 0:
+                return None
+            if self._serial:
+                self._rest += self._serial.read(max(1, self._serial.in_waiting))
+            elif select.select([self._fd], [], [], left)[0]:
+                got = os.read(self._fd, 4096)
+                if not got:
+                    raise OSError("the cable was pulled out")
+                self._rest += got
+            if len(self._rest) > 10_000:                    # this is no stop box
+                self._rest = b""
+        one, self._rest = self._rest.split(b"\n", 1)
+        return one.decode("ascii", "replace").strip()
+
+    def send(self, text: str) -> None:
+        data = text.encode() + b"\n"
+        if self._serial:
+            self._serial.write(data)
+        else:
+            os.write(self._fd, data)
+
+    def close(self) -> None:
+        if self._serial:
+            self._serial.close()
+        elif self._fd >= 0:
+            os.close(self._fd)
+            self._fd = -1
+
+
+WORDS = {"on": "motors on", "off silence": "motors off: no answer came", "off button": "motors off: a button", "off asked": "motors off: stopped",
+         "off test": "motors off", "fault 1": "fault: relay 1 sticks. The motors are off", "fault 2": "fault: relay 2 sticks. The motors are off",
+         "fault 3": "fault: no battery, or relay 1 does not close", "fault 4": "fault: relay 2 does not close", "hello": "the box has started"}
+
+
+def in_words(line: str) -> str:
+    return next((v for k, v in WORDS.items() if line[1:].startswith(k)), line[1:])
+
+
+class Carrier:
+    """Carries questions and answers until somebody calls `stop`."""
+
+    def __init__(self, home: Path, cable: Cable, name: str = "machine", say: Callable[[str], None] = lambda s: None) -> None:
+        self.home, self.cable, self.name, self.say = home, cable, name, say
+        self.over, self.told = False, threading.Condition()
+        self.link: client.Link | None = None
+        self.heard: list[tuple[float, str]] = []            # what the box has said, and when
+
+    def run(self) -> None:
+        tried = -1.0
+        try:
+            while not self.over:
+                text = self.cable.line()
+                if self.link is None and time.monotonic() - tried > 0.5:
+                    tried = time.monotonic()
+                    self._connect()
+                if not text:
+                    continue
+                if text[0] == "?":
+                    self.cable.send(self._answer(text[1:]))
+                elif text[0] == "#":
+                    with self.told:
+                        self.heard = [*self.heard[-99:], (time.monotonic(), text)]
+                        self.told.notify_all()
+                    self.say(f"Stop box {self.name}: {in_words(text)}")
+                    if text.startswith(("#on", "#off", "#fault", "#hello")):
+                        self._ask("says", on=text == "#on", text=in_words(text))
+        finally:
+            if self.link:
+                self.link.close()
+
+    def _connect(self) -> None:
+        try:
+            self.link = client.Link(self.home, "box", timeout=1.0, name=self.name)
+        except client.CoreGone:
+            self.link = None
+
+    def _ask(self, op: str, **kw) -> dict:
+        if self.link is None:
+            return {}
+        try:
+            return self.link.ask(op, **kw)
+        except client.CoreGone:
+            self.link = None
+            return {}
+
+    def _answer(self, question: str) -> str:
+        a = self._ask("ask", question=question).get("answer")
+        return f"={a}" if a else "!"                        # without a clear yes: off at once
+
+    def wait_for(self, start: str, since: float, seconds: float) -> tuple[float, str] | None:
+        end = time.monotonic() + seconds
+        with self.told:
+            while True:
+                for at, text in self.heard:
+                    if at >= since and text.startswith(start):
+                        return at, text
+                left = end - time.monotonic()
+                if left <= 0:
+                    return None
+                self.told.wait(left)
+
+
+def new_key(home: Path, port: str, say: Callable[[str], None] = print) -> None:
+    """A new secret for the box and the stop service. The box only takes it while somebody holds its green button."""
+    cable, key, end = Cable(port), secrets.token_bytes(32), time.monotonic() + 60
+    say("Hold the green button of the box, press its small reset button once, and keep holding the green one.")
+    try:
+        while time.monotonic() < end:
+            text = cable.line(0.5)
+            if text and text.startswith("#key wait"):
+                cable.send("K" + key.hex())
+            elif text and text.startswith("#key saved"):
+                atomic_write(private_dir(home / "keys") / "box.key", key, 0o600)
+                say("The box and the stop service have the same new key. You can let go of the button.")
+                return
+    finally:
+        cable.close()
+    raise Refused("The box did not ask for a key within a minute.")
+
+
+def measure(home: Path, port: str, signers: list, times: int, say: Callable[[str], None] = print) -> list[float]:
+    """The real stop time of a real box: from pressing STOP until the box says that its relays are open. So it includes the
+    whole way, there and back. Put the machine on a stand first, wheels in the air."""
+    carrier = Carrier(home, Cable(port), "measured")
+    threading.Thread(target=carrier.run, daemon=True).start()
+    out: list[float] = []
+    try:
+        for i in range(times):
+            if client.once(home, "status")["mode"] != "run":
+                client.restart(home, signers)
+            began = time.monotonic()
+            say(f"{i + 1} of {times}: press the green button of the box and let it go.")
+            if not carrier.wait_for("#on", began, 60):
+                raise Refused("The box did not switch on within a minute. What it said last: " + (in_words(carrier.heard[-1][1]) if carrier.heard else "nothing"))
+            time.sleep(random.uniform(0.3, 1.5))
+            t = time.monotonic()
+            client.stop(home, "kill", "the measurement", "a stop time is measured")
+            off = carrier.wait_for("#off", t, 2)
+            if not off:
+                raise Refused("The box did not say that it is off. Take the battery out and look for the reason.")
+            out.append(1000 * (off[0] - t))
+            say(f"   off after {out[-1]:.0f} ms")
+    finally:
+        carrier.over = True
+    return out

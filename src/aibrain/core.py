@@ -4,11 +4,15 @@ Nothing can happen without a permit from here, and the permit is written to the 
 A "stop" flips the switch first, then kills the agents, and only reports back when nothing is still running.
 Silence counts as a stop: if a brain goes quiet, its agents are killed and the stop holds.
 
+A machine that moves gets its power through a stop box (machines/stopbox). The box asks here many times a second whether
+the motors may stay on, and only gets a right answer while things may run.
+
     python -m aibrain.core --home FOLDER
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import hmac
 import json
 import os
@@ -21,6 +25,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import __version__
 from .chainlog import ChainLog, LogProblem
 from .keys import Trust
 from .stopstate import FINISH, KILL, PAUSE, RUN, StopState
@@ -30,7 +35,14 @@ DEAD_AFTER = 1.5            # seconds of silence before a brain counts as dead
 FULL_CHECK = 30.0           # seconds between two complete readings of the log
 LONG_LOG = 100_000          # lines; a restart puts a longer log away and goes on in a new file, so that every start stays quick
 WAIT = {KILL: 0.5, FINISH: 30.0, PAUSE: 30.0}     # how long a stop waits for open actions; after that it cuts them off, except for a pause
+REST = 10.0                 # the longest time that a machine may ask for, to brake until it stands
 MAX_LINE = 1_000_000
+
+
+def fingerprint() -> str:
+    """Of the files that this program is made of. After an update it tells an old service from a new one."""
+    here = Path(__file__).parent
+    return hashlib.sha256(b"".join((here / f"{n}.py").read_bytes() for n in ("__init__", "core", "chainlog", "keys", "stopstate", "util", "winjob"))).hexdigest()[:16]
 
 
 # ------------------------------------------------------------------------------------------------ killing processes
@@ -91,9 +103,16 @@ class BrainLink:
         self.gone = False
 
 
+class BoxLink:
+    """A stop box: a small chip with relays between the battery and the motors of a machine."""
+
+    def __init__(self, name: str, key: bytes) -> None:
+        self.name, self.key, self.on = name, key, False
+
+
 class Core:
     def __init__(self, home: Path) -> None:
-        self.home = home
+        self.home, self.print = home, fingerprint()
         self.trust = Trust.load(home)
         self.token = secrets.token_hex(24)
         self.cv = threading.Condition()
@@ -101,6 +120,8 @@ class Core:
         self.why, self.who = "not started yet", ""
         self.tick = time.monotonic()                # renewed ten times a second; an old value means we stood still
         self.brains: dict[str, BrainLink] = {}
+        self.boxes: list[BoxLink] = []
+        self.rest: dict[int, float] = {}            # open actions of machines that move: seconds until they stand
         second = Path((home / "second_copy.txt").read_text("utf-8").strip())
         self.log = ChainLog(home / "logs", second, (home / "keys" / "log.key").read_bytes())
         self.latch = private_dir(home / "state") / "STOPPED"
@@ -180,14 +201,16 @@ class Core:
         forced, going_on = self._drain(WAIT[level], level != PAUSE)
         if level == FINISH:
             left = self._kill_all()
+        left += self._power_off()
         return {"ok": True, "mode": self.state.mode, "changed": changed, "open_at_stop": in_flight, "forced": forced, "going_on": going_on,
                 "still_alive": left, "saved": saved, "ms": round(1000 * (time.perf_counter() - t0), 3)}
 
     def _drain(self, seconds: float, force: bool) -> tuple[int, int]:
         """Wait until no action is open. Whoever still holds one after that is killed; but a pause ends nobody, so there the
-        action goes on to its end. Returns how many were cut off, and how many go on."""
-        end = time.monotonic() + seconds
+        action goes on to its end. A machine that moves gets the time it needs to brake. Returns how many were cut off, and
+        how many go on."""
         with self.cv:
+            end = time.monotonic() + max([seconds, *(self.rest.get(n, 0.0) for n in self.state.permits)])
             while self.state.permits and (left := end - time.monotonic()) > 0:
                 self.cv.wait(left)
             if not force:
@@ -198,6 +221,36 @@ class Core:
             self._end_brain(b)
         with self.cv:
             return sum(self.state.void(w) for w in stuck), len(self.state.permits)
+
+    # ---------------------------------------------------------------- stop boxes
+    def _may_have_power(self) -> bool:
+        """The motors may stay on while things may run, and until an action is over that a softer stop lets finish."""
+        return self.state.mode == RUN or self.state.mode in (PAUSE, FINISH) and bool(self.state.permits)
+
+    def _power_off(self) -> list[str]:
+        """After a stop, every box that was on has to say that its relays are open. Whoever does not is named."""
+        end = time.monotonic() + 0.5
+        with self.cv:
+            while (on := [b for b in self.boxes if b.on and not self._may_have_power()]) and (left := end - time.monotonic()) > 0:
+                self.cv.wait(left)
+            return [f"the motors behind the stop box {b.name!r} (it has not said that they are off)" for b in on]
+
+    def box_request(self, b: BoxLink, m: dict) -> dict:
+        if m.get("op") == "ask":                            # the box has asked a question that nobody can guess: the answer needs its key
+            question = bytes.fromhex(m["question"])
+            with self.cv:
+                if time.monotonic() - self.tick > DEAD_AFTER:
+                    self.stood_still()
+                if not self._may_have_power():
+                    return {"ok": False, "mode": self.state.mode}
+            return {"ok": True, "answer": hmac.new(b.key, b"a" + question, hashlib.sha256).hexdigest()[:16]}
+        if m.get("op") == "says":
+            with self.cv:
+                b.on = m.get("on") is True
+                self._note("box", {"name": b.name, "says": str(m.get("text", ""))[:80]})
+                self.cv.notify_all()
+                return {"ok": True}
+        raise Refused("unknown request of a stop box")
 
     def _end_brain(self, b: BrainLink) -> None:
         for t in list(b.targets.values()):
@@ -303,7 +356,7 @@ class Core:
     def status(self) -> dict:
         with self.cv:
             return {"ok": True, "mode": self.state.mode, "epoch": self.state.epoch, "why": self.why, "who": self.who,
-                    "open": len(self.state.permits), "log_lines": self.log.count, "log_head": self.log.head,
+                    "program": f"python {__version__}", "print": self.print, "boxes": [{"name": b.name, "on": b.on} for b in self.boxes], "open": len(self.state.permits), "log_lines": self.log.count, "log_head": self.log.head,
                     "log_problem": self.log.problem, "pid": os.getpid(),
                     "brains": [{"name": b.name, "agents": sorted(b.targets)} for b in self.brains.values()]}
 
@@ -341,6 +394,7 @@ class Core:
     def brain_request(self, b: BrainLink, m: dict) -> dict:
         op = m.get("op")
         if op == "begin":
+            rest = min(REST, max(0.0, float(m.get("rest") or 0.0)))
             with self.cv:
                 if b.gone:
                     raise Refused("This brain was cut off.")
@@ -352,6 +406,8 @@ class Core:
                 if not self._note("act", {"no": n, "brain": b.name, **m["action"]}):
                     self.state.end(n, b.id)
                     return {"ok": False, "mode": self.state.mode, "why": self.why}
+                self.rest = {k: r for k, r in self.rest.items() if k in self.state.permits}
+                self.rest[n] = rest
                 return {"ok": True, "no": n}
         if op == "end":
             with self.cv:
@@ -401,6 +457,9 @@ class Handler(socketserver.StreamRequestHandler):
             role = hello.get("role")
             if role == "pulse":
                 self._pulse(core, str(hello.get("brain")))
+                return
+            if role == "box":
+                self._box(core, str(hello.get("name", "machine"))[:60])
                 return
             self.request.settimeout(None)
             if role == "brain":
@@ -452,6 +511,29 @@ class Handler(socketserver.StreamRequestHandler):
         if op == "restart":
             return core.restart(m.get("payload") or {}, m.get("sigs") or [])
         raise Refused(f"unknown request {op!r}")
+
+    def _box(self, core: Core, name: str) -> None:
+        try:
+            key = (core.home / "keys" / "box.key").read_bytes()
+        except OSError:
+            self._send({"ok": False, "why": "There is no key for a stop box yet. Make one with: aibrain box key"})
+            return
+        box = BoxLink(name, key)
+        with core.cv:
+            core.boxes.append(box)
+        try:
+            self._send({"ok": True, "mode": core.state.mode})
+            while (m := self._read()) is not None:
+                try:
+                    self._send(core.box_request(box, m))
+                except (Refused, KeyError, TypeError, ValueError) as e:
+                    self._send({"ok": False, "why": f"bad request ({type(e).__name__})"})
+        finally:                                            # without us the box hears nothing, so it switches the motors off by itself
+            with core.cv:
+                core.boxes.remove(box)
+                if box.on:
+                    core._note("box", {"name": name, "says": "contact lost while the motors were on"})
+                core.cv.notify_all()
 
     def _pulse(self, core: Core, brain_id: str) -> None:
         """The heartbeat. The brain beats, we answer with the current mode. Either side going quiet ends the agents."""
