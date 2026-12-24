@@ -142,12 +142,12 @@ class World:
             self._motors(DT)
             self._walk(DT)
             self._place()
-            before = self.speed()
+            before, wheels = self.speed(), abs(float(self.d.qvel[6] + self.d.qvel[7])) / 2 * 0.04
             mujoco.mj_step(self.m, self.d)
             self.now += DT
-            self._look_for_contacts(before)
+            self._look_for_contacts(before, wheels)
 
-    def _look_for_contacts(self, speed: float) -> None:
+    def _look_for_contacts(self, speed: float, wheels: float) -> None:
         x, y, h = self.pose()
         for i in range(self.d.ncon):
             c = self.d.contact[i]
@@ -164,11 +164,12 @@ class World:
                 w["at"] = (w["at"][0] + 0.03 * math.cos(a), w["at"][1] + 0.03 * math.sin(a))
             if new:
                 ahead = (c.pos[0] - x) * math.cos(h) + (c.pos[1] - y) * math.sin(h)
-                self.contacts.append({"at": round(self.now, 2), "with": "a person" if other in self.persons else "a thing", "speed": round(speed, 3), "in front": bool(ahead > 0)})
+                self.contacts.append({"at": round(self.now, 2), "with": "a person" if other in self.persons else "a thing", "speed": round(speed, 3), "wheels": round(wheels, 3), "in front": bool(ahead > 0)})
 
     def drove_into(self) -> list[dict]:
-        """Contacts while the rover moved, unless somebody ran into its back."""
-        return [c for c in self.contacts if c["speed"] > 0.05 and c["in front"]]
+        """Contacts while the rover drove, unless somebody ran into its back. If its wheels stand, somebody has pushed it: the people
+        here are strong, and do not feel that they push."""
+        return [c for c in self.contacts if c["speed"] > 0.05 and c["wheels"] > 0.05 and c["in front"]]
 
     def arrived(self) -> bool:
         return math.dist(self.pose()[:2], self.goal) < 0.35

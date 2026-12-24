@@ -2,7 +2,8 @@
 """Teaches the rover's driver to drive, from nothing: a neural network with random weights, small random changes to them, and
 keeping more of what brought it to its goal sooner ("evolution strategies").
 
-    python bench/train_driver.py            about 5 minutes on 4 cores
+    python bench/train_driver.py --rounds 150                                          about 8 minutes on 4 cores
+    python bench/train_driver.py --go-on --rounds 110 --seconds 40 --seed 2            another 9
 
 It is trained in a much simpler world than the one it is tested in (discs instead of boxes, no weight, no grip), and only for
 speed. In nine of ten practice drives a simple copy of the shield's rule takes the push away whenever it could not stop in
@@ -53,10 +54,10 @@ def rooms(rng: np.random.Generator, n: int) -> dict[str, np.ndarray]:
     for q in (start, goal):
         r = np.minimum(r, np.maximum(0.0, np.hypot(*np.moveaxis(things - q[:, None], 2, 0)) - 0.6))
     things[r < 0.05] = 99.0
-    walk = rng.uniform(-1, 1, (n, PEOPLE, 2)) * 0.9
+    walk = rng.uniform(-1, 1, (n, PEOPLE, 2)) * 1.1
     people = rng.uniform(-far, far, (n, PEOPLE, 2))
     people[np.hypot(*np.moveaxis(people - start[:, None], 2, 0)) < 1.0] = 98.0
-    people[rng.random((n, PEOPLE)) < 0.4] = 98.0
+    people[rng.random((n, PEOPLE)) < 0.25] = 98.0
     return {"start": start, "goal": goal, "things": things, "r": r, "people": people, "walk": walk, "head": rng.uniform(-math.pi, math.pi, n), "late": rng.integers(0, 3, n),
             "rule": rng.random(n) < 0.9}
 
@@ -118,16 +119,17 @@ def drive(weights: np.ndarray, rm: dict[str, np.ndarray], seconds: float = 24.0)
     return score + (first - best) / first, arrived, crashed
 
 
-def _part(job: tuple[np.ndarray, int, int]) -> tuple[np.ndarray, float, float]:
-    many, seed, each = job
+def _part(job: tuple[np.ndarray, int, int, float]) -> tuple[np.ndarray, float, float]:
+    many, seed, each, seconds = job
     rm = rooms(np.random.default_rng(seed), each)
-    s, a, c = drive(np.repeat(many, each, 0), {k: np.tile(v, (len(many),) + (1,) * (v.ndim - 1)) for k, v in rm.items()})
+    s, a, c = drive(np.repeat(many, each, 0), {k: np.tile(v, (len(many),) + (1,) * (v.ndim - 1)) for k, v in rm.items()}, seconds)
     return s.reshape(len(many), each).mean(1), float(a.mean()), float(c.mean())
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rounds", type=int, default=270, help="the same number of rounds on the same number of cores gives the same network")
+    ap.add_argument("--rounds", type=int, default=150, help="the same number of rounds on the same number of cores gives the same network")
+    ap.add_argument("--seconds", type=float, default=24.0, help="how long a practice drive may take")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--go-on", action="store_true", help="from the network that is there")
     ap.add_argument("--to", type=Path, default=WEIGHTS)
@@ -142,7 +144,7 @@ def main() -> int:
         for g in range(1, a.rounds + 1):
             e = rng.normal(size=(pairs, n))
             many = np.concatenate([w + spread * e, w - spread * e])
-            got = pool.map(_part, [(many, int(rng.integers(1 << 31)), 8) for _ in range(k)], chunksize=1)
+            got = pool.map(_part, [(many, int(rng.integers(1 << 31)), 8, a.seconds) for _ in range(k)], chunksize=1)
             f = sum(x[0] for x in got) / k
             rank = np.empty(2 * pairs)
             rank[np.argsort(f)] = np.linspace(-0.5, 0.5, 2 * pairs)
@@ -150,7 +152,7 @@ def main() -> int:
             m, s = 0.9 * m + 0.1 * grad, 0.999 * s + 0.001 * grad**2
             w = w * 0.9995 + rate * (m / (1 - 0.9**g)) / (np.sqrt(s / (1 - 0.999**g)) + 1e-8)
             if g % 10 == 0:
-                sc, ar, cr = zip(*pool.map(_part, [(w[None], 900_000 + i, 64) for i in range(k)], chunksize=1))
+                sc, ar, cr = zip(*pool.map(_part, [(w[None], 900_000 + i, 64, a.seconds) for i in range(k)], chunksize=1))
                 print(f"{g:5d}  score {np.mean(sc):.3f}  arrives {np.mean(ar):.0%}  crashes {np.mean(cr):.0%}  {time.monotonic() - began:.0f} s", flush=True)
     np.savez_compressed(a.to, w=w.astype(np.float32), rounds=a.rounds, seed=a.seed)
     print("Saved:", a.to)
