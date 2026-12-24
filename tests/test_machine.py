@@ -10,7 +10,7 @@ import pytest
 
 from aibrain import client
 from aibrain.guard import Guard
-from aibrain.machine import Machine, Seen
+from aibrain.machine import STANDS, Machine, Seen
 from aibrain.shield import CourseShield, Limits, Thing
 from aibrain.util import IS_WIN, Refused, Stopped
 
@@ -57,11 +57,8 @@ def rover(box):
 
 def _say_yes(brain) -> None:
     while True:
-        try:
-            for q in list(brain.questions.open()):
-                brain.questions.answer(q["id"], True, "the test")
-        except Exception:
-            return
+        for q in list(brain.questions.waiting):
+            brain.questions.reply(q, True, "the test")
         time.sleep(0.01)
 
 
@@ -72,7 +69,7 @@ def full(seen):
 def test_a_drive_ends_when_the_time_is_up_and_the_machine_stands(rover):
     m, toy, _ = rover
     assert m.drive(full, "go", seconds=0.8).startswith("the time was up, stands after")
-    assert toy.speed == 0 and toy.way > 0.02
+    assert toy.speed <= STANDS and toy.way > 0.02
 
 
 def test_a_stop_brakes_and_reports_back_only_when_the_machine_stands(rover):
@@ -91,7 +88,7 @@ def test_a_stop_brakes_and_reports_back_only_when_the_machine_stands(rover):
     t = time.monotonic()
     r = box.stop()
     back = time.monotonic()
-    assert toy.speed <= 0.02 and r["forced"] == 0 and r["still_alive"] == [] and back - t < 1.8
+    assert toy.speed <= STANDS and r["forced"] == 0 and r["still_alive"] == [] and back - t < 1.8
     th.join(2)
     assert "stands after" in out["why"]
     assert not [1 for at, push, _ in toy.sent if at > back and push > -0.6]
@@ -103,19 +100,21 @@ def test_nobody_drives_without_a_yes(box):
     g = Guard(box.brain(), "driver")
     toy = Toy()
     m = Machine(g, CourseShield(SMALL, ((0.0, 0.1),)), toy.look, toy.move, "rover")
-    threading.Thread(target=lambda: _answer_once(g.brain, False), daemon=True).start()
+    asked: list = []
+    threading.Thread(target=lambda: _answer_once(g.brain, False, asked), daemon=True).start()
     with pytest.raises(Refused):
         m.drive(full, "go", seconds=1)
     assert toy.sent == [] and toy.way == 0
+    assert "drive the machine 'rover' for up to 1 seconds: go" in str(vars(asked[0]))
     toy.over = True
 
 
-def _answer_once(brain, yes: bool) -> None:
+def _answer_once(brain, yes: bool, asked: list) -> None:
     end = time.monotonic() + 5
     while time.monotonic() < end:
-        for q in list(brain.questions.open()):
-            assert "drive the machine 'rover' for up to 1 seconds: go" in q["text"]
-            brain.questions.answer(q["id"], yes, "the test")
+        for q in list(brain.questions.waiting.values()):
+            asked.append(q)
+            brain.questions.reply(q.id, yes, "the test")
             return
         time.sleep(0.01)
 
@@ -130,7 +129,7 @@ def test_the_shield_has_the_last_word(rover):
 @pytest.mark.parametrize("ai, why", [(lambda seen: None, "the AI is done"), (lambda seen: 1 / 0, "the AI broke down (ZeroDivisionError)")])
 def test_an_ai_that_ends_or_breaks_ends_the_drive(rover, ai, why):
     m, toy, _ = rover
-    assert m.drive(ai, "go", seconds=5).startswith(why) and toy.speed == 0
+    assert m.drive(ai, "go", seconds=5).startswith(why) and toy.speed <= STANDS
 
 
 def test_an_ai_that_hangs_does_not_hold_up_the_brakes(rover):
