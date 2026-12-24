@@ -31,7 +31,7 @@ TCP on 127.0.0.1, one JSON object per line, one answer per request. Port and one
 
 `status` also says which program the service is (`program`) and gives a fingerprint of it (`print`). If that differs from the program that would be started now, `aibrain start` replaces the service, but only while everything is stopped.
 
-A connection with the role `box` belongs to a stop box and knows two requests: `ask` with `question`, and `says` with `on` and `text` (what the box reports).
+A connection with the role `box` belongs to a stop box and knows two requests: `ask` with `question`, and `says` with `on` and `text` (what the box reports). `on` means that the motors have power, or may have it. The report is repeated every second with `again`, which is not written to the log. A connection of this kind on which nothing comes for five seconds is closed, and the log says so if the motors were on.
 
 A second connection with the role `pulse` carries the heartbeat: the brain sends `{}`, the answer carries the current mode.
 
@@ -66,9 +66,9 @@ Two things are added for machines. An action that was begun with `rest` keeps it
 
 ## Machines
 
-`Machine.drive` is one action from "a person said yes" until the machine stands. A thread asks the AI, another one asks the sensors, the shield and the state of the brain, ten times a second. A wish older than 0.5 s, a silent sensor or any other state than `run` means full braking. "Stands" means slower than 0.02 m/s, and it goes on braking for as long as the sensor may be wrong before it says so.
+`Machine.drive` is one action from "a person said yes" until the machine stands. A thread asks the AI, another one asks the sensors, the shield and the state of the brain, ten times a second. A wish older than 0.5 s, a silent sensor or any other state than `run` means full braking. "Stands" means slower than 0.02 m/s, and it goes on braking for as long as the sensor may be wrong before it says so. A machine makes one drive at a time. If a command comes more than half a step later than the limits say, because the computer is too slow, the end of the drive says how often that happened.
 
-The shield keeps one plan ready: full braking on the bend that the machine is on. For each step of time until it would stand, it compares the way that the machine can have made at most with the way that is free by then, whatever people do (any direction, at their greatest speed), and whichever of its ways another car takes. Commands that may still be on their way to the motors count at their worst. If the plan would not work after a wish, the wish is cut down to the strongest push after which it does; if there is none, the plan is carried out.
+The shield keeps one plan ready: full braking on the bend that the machine is on. For each step of time until it would stand, it compares the way that the machine can have made at most with the way that is free by then, whatever people do (any direction, at their greatest speed), and whichever of its ways another car takes. Commands that may still be on their way to the motors count at their worst. If the plan would not work after a wish, the wish is cut down to the strongest push after which it does; if there is none, the plan is carried out. If anything that is said about the machine or about a thing around it is not a normal number, the machine brakes.
 
 ## Stop box
 
@@ -79,9 +79,9 @@ One line each way, over a serial cable at 115,200 baud.
 | `?` and 16 hex digits | box | a question: the first 8 bytes of HMAC-SHA256(key, `q` + number of this start + number of this question) |
 | `=` and 16 hex digits | computer | the answer: the first 8 bytes of HMAC-SHA256(key, `a` + question). Only the stop service has the key |
 | `!` | computer | off at once |
-| `#on`, `#off`, `#fault`, `#hello`, `#key` | box | what has happened |
+| `#test`, `#on`, `#stuck`, `#off`, `#fault`, `#hello`, `#not`, `#key` | box | what has happened |
 
-The box asks every 20 ms. 85 ms after a question it switches off, unless the right answer has come; the counter runs in an interrupt, whatever the rest of its program does. The answer to the next question has to be there before that, so the whole way there and back may take 65 ms. A question is never repeated, also not after a restart, so an old answer is worth nothing. If its program hangs, the chip restarts after about 30 ms, and a restart means off. Before it gives power, it tests each relay for welded contacts.
+The box asks every 20 ms. 85 ms after a question it switches off, unless the right answer has come; the counter runs in an interrupt, whatever the rest of its program does. The answer to the next question has to be there before that, so the whole way there and back may take 65 ms. A question is never repeated, also not after a restart, so an old answer is worth nothing. If its program hangs, the chip restarts after about 30 ms, and a restart means off. Before it gives power, it tests each relay for welded contacts. It says `#test` before that, so that a STOP from this moment on waits for the box; and it says `#off` only when it has measured that relay 1 is open. Otherwise it says `#stuck`, and within three seconds which relay it is.
 
 The service answers only while the state is `run`, or while a softer stop lets an open action finish. It answers without waiting for its lock, because the lock is held during writes to the disk, and a slow disk must not look like a dead computer. Two rules keep that safe: a `kill` takes the power away before it waits for the lock itself, and if nobody has got the lock for half a second, there are no right answers any more.
 

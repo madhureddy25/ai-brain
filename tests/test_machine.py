@@ -3,8 +3,10 @@ import hashlib
 import hmac
 import math
 import os
+import re
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -183,6 +185,63 @@ def test_a_silent_sensor_brakes(rover):
     assert toy.speed == 0 and out.startswith("the time was up, but it could not be seen that it stands")
 
 
+def test_one_drive_at_a_time_and_a_machine_that_a_stop_cannot_wait_for_is_refused(rover):
+    m, toy, _ = rover
+    out: list = []
+
+    def go(bend: float) -> None:
+        try:
+            out.append(m.drive(lambda seen: (0.3, bend), "go", seconds=0.8))
+        except Refused as e:
+            out.append(str(e))
+    both = [threading.Thread(target=go, args=(bend,)) for bend in (1.0, -1.0)]
+    for th in both:
+        th.start()
+    for th in both:
+        th.join()
+    assert "This machine is driving already." in out and len({bend for _, _, bend in toy.sent if bend}) == 1
+    assert m.drive(full, "and the next one is fine", seconds=0.3).startswith("the time was up")
+    with pytest.raises(ValueError, match="10 s at most"):
+        Machine(m.guard, CourseShield(Limits(**{**SMALL.__dict__, "brake": 0.03}), ((0.0, 0.1),)), toy.look, toy.move, "ship")
+
+
+def test_it_says_if_this_computer_is_too_slow_for_the_limits(rover):
+    m, toy, _ = rover
+    assert "later than the limits" not in m.drive(full, "go", seconds=0.5)
+    look = toy.look
+    m.look = lambda: (time.sleep(0.2), look())[1]
+    assert "of its commands came later than the limits allow)" in m.drive(full, "go", seconds=1.0) and m.late >= 2
+
+
+NAN = math.nan
+ODD = [Thing(NAN, 0.0, 0.02), Thing(0.3, NAN, 0.02), Thing(0.3, 0.0, NAN), Thing(0.6, 0.0, 0.2, any=NAN), Thing(0.4, 0.0, 0.2, speed=NAN), Thing(0.5, 0.0, 0.2, head=NAN, speed=1.0),
+       Thing(0.5, 0.0, 0.2, long=NAN), Thing(0.8, 0.8, 0.2, head=-1.5, speed=1.0, turn=NAN), Thing(0.8, 0.8, 0.2, head=-1.5, speed=1.0, way=((0.8, 0.8), (NAN, 0.0))),
+       Thing(math.inf, 0.0, 0.02), Thing("near", 0.0, 0.02), Thing(None, 0.0, 0.02), Thing(0.3, 0.0, -1.0), Thing(1.0, 0.0, 0.2, speed=1.0, way=((1.0, 0.0, 0.0), (2.0, 0.0, 0.0))), (0.3, 0.0), None]
+
+
+@pytest.mark.parametrize("thing", ODD, ids=str)
+@pytest.mark.parametrize("bend", [0.0, 0.5])
+def test_a_thing_with_something_that_is_not_a_number_means_brake(thing, bend):
+    s = CourseShield(SMALL, ((0.0, 0.1),))
+    s.allow(0.0, bend, 0.3, [])
+    assert s.allow(0.3, bend, 0.3, [thing]) == (-0.6, bend, "sensor missing")
+    for _ in range(3):
+        s.allow(-0.6, bend, 0.0, [])
+    assert s.spot(1.0, 0.0, [thing]) == 0.0 and s.spot(1.0, 0.0, []) == 1.0
+
+
+def test_a_car_that_comes_in_reverse_is_as_dangerous_as_one_that_comes_forward():
+    answers = []
+    for t in (Thing(1.5, 0.1, 0.2, head=math.pi, speed=1.5, long=0.3, push=1.0, brake=1.0), Thing(1.5, 0.1, 0.2, head=0.0, speed=-1.5, long=0.3, push=1.0, brake=1.0)):
+        s = CourseShield(SMALL, ((0.0, 0.1),))
+        s.allow(0.0, 0.0, 0.4, [])
+        answers.append(s.allow(0.3, 0.0, 0.4, [t]))
+    assert answers[0] == answers[1] == (-0.6, 0.0, "shield")
+    for t in (Thing(-1.0, 0.0, 0.2, speed=1.0), Thing(-1.0, 0.0, 0.2, head=2 * math.pi, speed=1.0), Thing(-1.0, 0.0, 0.2, head=math.pi, speed=-1.0)):
+        s = CourseShield(SMALL, ((0.0, 0.1),))                  # one that follows us keeps its distance by itself
+        assert s.allow(0.3, 0.0, 0.4, [t]) == (0.3, 0.0, "ok")
+
+
 # ------------------------------------------------------------------------------------------------ the stop box
 def ask(link, q: bytes) -> dict:
     return link.ask("ask", question=q.hex())
@@ -312,12 +371,85 @@ def test_the_cable_program(box):
     assert client.once(box.home, "status")["boxes"] == [{"name": "rover", "on": True}]
     threading.Timer(0.1, lambda: os.write(master, b"#off asked 7\n")).start()
     assert box.stop()["still_alive"] == [] and talk(b"?0011223344556677") == b"!\n"
-    assert said == ["Stop box rover: motors on", "Stop box rover: motors off: stopped"]
+    assert said == ["Stop box rover: it is there. Its green button switches the motors on.", "Stop box rover: motors on", "Stop box rover: motors off: stopped"]
     box.end_core()                                              # the stop service itself is gone: no answer means off
     assert talk(b"?0011223344556677") == b"!\n"
     c.over = True
     th.join(2)
     os.close(master)
+
+
+@pytest.fixture
+def cable(box):
+    """A chip that asks 50 times a second, at the end of the real cable program. `tell` is what it says besides."""
+    import tty
+
+    from aibrain.box import Cable, Carrier
+    (box.home / "keys" / "box.key").write_bytes(KEY)
+    master, slave = os.openpty()
+    tty.setraw(slave)
+    frozen, over = threading.Event(), threading.Event()
+    c = Carrier(box.home, Cable(os.ttyname(slave)), "rover", lambda s: frozen.wait(20) and None)        # the terminal stands still all the time
+    threads = [threading.Thread(target=c.run, daemon=True), threading.Thread(target=lambda: [os.write(master, b"?0011223344556677\n") for _ in iter(lambda: over.wait(0.02), True)], daemon=True),
+               threading.Thread(target=lambda: [os.read(master, 1000) for _ in iter(over.is_set, True)], daemon=True)]
+    for th in threads:
+        th.start()
+    yield box, lambda line: os.write(master, line + b"\n")
+    over.set()
+    c.over = True
+    frozen.set()
+    threads[0].join(2)
+
+
+def boxes(box) -> list:
+    return client.once(box.home, "status")["boxes"]
+
+
+def until(test, seconds: float = 2.0) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if test():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+@pytest.mark.skipif(IS_WIN, reason="needs a pseudo terminal")
+def test_a_box_that_has_been_on_for_long_is_not_forgotten(cable):
+    """The stop service closes a line on which nothing comes for five seconds. The report has to come again and again."""
+    box, tell = cable
+    tell(b"#on")
+    assert until(lambda: boxes(box) == [{"name": "rover", "on": True}])
+    time.sleep(6.5)
+    assert boxes(box) == [{"name": "rover", "on": True}]
+    left = box.stop()["still_alive"]
+    assert len(left) == 1 and "rover" in left[0]                # it has never said that it is off
+    log = (box.home / "logs" / "log.jsonl").read_text("utf-8")
+    assert "contact lost" not in log and log.count("motors on") == 1          # and the log is not filled with the same thing
+
+
+@pytest.mark.skipif(IS_WIN, reason="needs a pseudo terminal")
+def test_a_stop_waits_for_a_box_that_is_just_switching_on_or_whose_relay_does_not_open(cable):
+    box, tell = cable
+    for line in (b"#test", b"#stuck asked 30", b"#fault 5"):
+        tell(line)
+        assert until(lambda: boxes(box) == [{"name": "rover", "on": True}]), line
+        assert "rover" in box.stop()["still_alive"][0], line
+        tell(b"#fault 1")
+        assert until(lambda: boxes(box) == [{"name": "rover", "on": False}]), line
+        client.restart(box.home, box.signers)
+
+
+def test_what_the_box_says_in_words():
+    from aibrain.box import POWER, WORDS, in_words
+    source = (Path(__file__).parents[1] / "machines" / "stopbox" / "stopbox.ino").read_text("utf-8")
+    said = set(re.findall(r'SAY\("(#[a-z]+(?: [a-z]+)?)', source)) - {"#off", "#stuck", "#fault", "#key wait", "#key saved"}
+    said |= {f"#{a} {b}" for a in ("off", "stuck") for b in ("silence", "button", "asked", "test")} | {f"#fault {n}" for n in range(1, 6)}
+    assert {"#hello stopbox", "#test", "#on", "#not answer"} <= said
+    for line in said:
+        assert in_words(line) != line[1:], line                 # nothing is passed on in the language of the chip
+    assert in_words("#off asked 7") == "motors off: stopped" and "aibrain box key" in in_words("#hello stopbox 1 start 3 no key") and "key" not in in_words("#hello stopbox 1 start 3")
+    assert not any(line.startswith(POWER) for line in ("#off test 3", "#off asked 9", "#fault 1", "#hello stopbox", "#not press")) and all(k in "".join(POWER) for k in ("test", "stuck")) and WORDS
 
 
 # ------------------------------------------------------------------------------------------------ after an update

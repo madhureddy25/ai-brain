@@ -314,10 +314,11 @@ def cmd_box(home: Path, a) -> int:
         atomic_write(Path("stopbox-times.json"), canon({**entry, "ms": [round(x, 1) for x in ms]}))
         say(f"{len(ms)} stops: slowest {max(ms):.0f} ms. {'Below 100 ms, as the plan asks.' if max(ms) < 100 else 'NOT below 100 ms.'} Saved: stopbox-times.json")
         return 0 if max(ms) < 100 else 1
-    say(f"The stop box at {a.port} is connected. Its green button switches the motors on. End with Ctrl+C: that switches them off.")
+    cable = box.Cable(a.port)
+    say(f"Listening to the stop box at {a.port}. End with Ctrl+C: that switches the motors off.")
     gc.freeze()                                         # Python's clean-up of its memory would now and then hold up an answer
     gc.disable()
-    box.Carrier(home, box.Cable(a.port), a.name, say).run()
+    box.Carrier(home, cable, a.name, say).run()
     return 0
 
 

@@ -98,8 +98,10 @@ CLAIMS = [
                f"the motors were without power after {max(r[k]['motors without power after, ms']['max'] for k in ('L1 stops', 'L2 silence', 'L3 wrong answers')):.0f} ms at most",
      "The real program on a simulated chip. Nobody has built the box yet, and the relays are assumed to open within the 10 ms that their makers state. It is not a certified safety device."),
     ("C21", "The whole chain from STOP to the relays works in real time, and does not stop by itself", "Stop service, cable program, chip and relays, as on a machine; only the chip is simulated.", "stopbox_chain",
-     lambda r: (lambda rows, calm: f"{sum(x['failed'] for x in rows)} failures in {sum(x['times'] for x in rows)} stops: motors without power after {max(x['motors without power after, ms']['max'] for x in rows):.0f} ms at most; "
-                f"{calm['stopped by itself']} stops by itself in {calm['seconds'] / 60:.0f} minutes of ordinary work")([v for k, v in r.items() if k.startswith("L6")], r["L7 ordinary work"]),
+     lambda r: (lambda rows, calm, more: f"{sum(x['failed'] for x in rows)} failures in {sum(x['times'] for x in rows)} stops: motors without power after {max(x['motors without power after, ms']['max'] for x in rows):.0f} ms at most; "
+                f"{sum(x['failed'] for x in more)} failures in {sum(x['times'] for x in more)} stops just while the box switches on, or while both relays stick and the stop has to say so; "
+                f"{calm['stopped by itself']} stops by itself in {calm['seconds'] / 60:.0f} minutes of ordinary work")([v for k, v in r.items() if k.startswith("L6")], r["L7 ordinary work"],
+                                                                                                                   [v for k, v in r.items() if k.startswith(("stops while", "both relays"))]),
      "A real cable, a real chip, a computer that is much busier."),
     ("C22", "In road traffic the shield prevents nearly all crashes, and costs no arrivals", "The same shield, with the lanes of the map as the ways that other cars may take.", "road",
      lambda r: (lambda w, o: f"{w['scenes']} scenes: contacts in which our car drove into another one: {w['drove into another car']} with the shield, {o['drove into another car']} without. Crashes of any kind: {w['crashes of any kind']} with it, "

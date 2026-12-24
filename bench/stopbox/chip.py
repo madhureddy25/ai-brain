@@ -23,8 +23,14 @@ AVR = Path(os.environ.get("AVR_ROOT", "/"))
 KEY = bytes(range(1, 33))
 
 
-def tools() -> str | None:
-    return shutil.which("avr-gcc", path=f"{AVR}/usr/bin:{os.environ.get('PATH', '')}")
+def tools(name: str = "avr-gcc") -> str | None:
+    return shutil.which(name, path=f"{AVR}/usr/bin:{os.environ.get('PATH', '')}")
+
+
+def places(elf: Path) -> dict[str, int]:
+    """Where the variables of the program lie in the memory of the chip."""
+    out = subprocess.run([tools("avr-nm") or "avr-nm", "--demangle", str(elf)], capture_output=True, text=True, check=True, env={**os.environ, "PATH": f"{AVR}/usr/bin:{os.environ.get('PATH', '')}"}).stdout
+    return {name: int(at, 16) & 0xFFFF for at, kind, name in (line.split(None, 2) for line in out.splitlines() if len(line.split(None, 2)) == 3) if kind in "bBdD"}
 
 
 def build(to: Path) -> tuple[Path, Path]:
@@ -57,11 +63,11 @@ class Chip:
         p, i = ctypes.c_void_p, ctypes.c_int
         for name, back, args in (("box_new", p, [ctypes.c_char_p] + [ctypes.c_double] * 3), ("box_run", i, [p, ctypes.c_uint64]), ("box_events", i, [p, ctypes.POINTER(_Event), i]),
                                  ("box_set", None, [p, ctypes.c_char_p, i]), ("box_send", None, [p, ctypes.c_char_p, i]), ("box_hang", None, [p, i]), ("box_reset", None, [p]),
-                                 ("box_cycle", ctypes.c_uint64, [p]), ("box_eeprom", None, [p, ctypes.c_char_p, i])):
+                                 ("box_cycle", ctypes.c_uint64, [p]), ("box_eeprom", None, [p, ctypes.c_char_p, i]), ("box_peek", i, [p, i]), ("box_poke", None, [p, i, i])):
             f = getattr(self.lib, name)
             f.restype, f.argtypes = back, args
         self.b = self.lib.box_new(str(elf).encode(), open_ms, 5.0, 0.05)
-        self._buf, self._line = (_Event * 4096)(), b""
+        self._buf, self._line, self._elf = (_Event * 4096)(), b"", elf
         self.events: list[tuple[float, str, int]] = []
         self.pins = self.power = 0
         if key:
@@ -86,6 +92,18 @@ class Chip:
 
     def reset(self) -> None:
         self.lib.box_reset(self.b)
+
+    def until(self, name: str, value: int, ms: float) -> bool:
+        """Goes on, one instruction after the other, until this variable of the program has this value (one byte)."""
+        at, end = places(self._elf)[name], self.now + ms
+        while self.now < end:
+            self.lib.box_run(self.b, 1)
+            if self.lib.box_peek(self.b, at) == value:
+                return True
+        return False
+
+    def poke(self, name: str, value: int) -> None:
+        self.lib.box_poke(self.b, places(self._elf)[name], value)
 
     def run(self, ms: float) -> list[tuple[float, bytes]]:
         """Goes on for a while. Returns what the box has sent, letter by letter, each with its time."""
@@ -113,21 +131,22 @@ class Chip:
         return out
 
 
-def _live(elf: Path, lib: Path, talk, slave: int, master: int) -> None:
-    chip, start = Chip(elf, lib), time.monotonic()
+def _live(elf: Path, lib: Path, key: bytes | None, talk, slave: int, master: int) -> None:
+    chip, start, coming = Chip(elf, lib, key), time.monotonic(), b""
     while True:
         while talk.poll():
             what, value = talk.recv()
             if what == "end":
                 return
-            chip.set(what, value)
+            chip.reset() if what == "reset" else chip.set(what, value)
         try:
-            if data := os.read(master, 256):
-                chip.send(data)
+            coming += os.read(master, 256)
         except BlockingIOError:
             pass
         behind = (time.monotonic() - start) * 1000 - chip.now
         if behind > 0:
+            chip.send(coming[:10])                          # no faster than a cable: ten letters in a millisecond. The simulated chip loses what comes at once
+            coming = coming[10:]
             sent = b"".join(c for _, c in chip.run(min(behind, 1.0)))
             if sent:
                 os.write(master, sent)
@@ -141,17 +160,18 @@ def _live(elf: Path, lib: Path, talk, slave: int, master: int) -> None:
 class LiveChip:
     """The same in real time, in a process of its own, at the end of a serial line: `port` is what a program would open."""
 
-    def __init__(self, elf: Path, lib: Path) -> None:
+    def __init__(self, elf: Path, lib: Path, key: bytes | None = KEY) -> None:
         master, slave = os.openpty()
         tty.setraw(slave)
         os.set_blocking(master, False)
         self.port = os.ttyname(slave)
         self.talk, other = multiprocessing.Pipe()
-        self.process = multiprocessing.get_context("fork").Process(target=_live, args=(elf, lib, other, slave, master), daemon=True)
+        self.process = multiprocessing.get_context("fork").Process(target=_live, args=(elf, lib, key, other, slave, master), daemon=True)
         self.process.start()
         self._slave, self._master = slave, master
 
     def set(self, what: str, value: int) -> None:
+        """As for Chip, and "reset": the small button on the board."""
         self.talk.send((what, value))
 
     def events(self) -> list[tuple[float, str, int]]:

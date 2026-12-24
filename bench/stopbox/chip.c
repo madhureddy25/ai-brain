@@ -62,6 +62,11 @@ static void buttons(box_t *b) {
     avr_raise_irq(b->pin[i], b->level[i]);
   }
 }
+/* what simavr forgets when the chip starts again */
+static void again(box_t *b) {
+  for (int i = 0; i < 2; i++) avr_extint_set_strict_lvl_trig(b->avr, i, 0);        /* not used here, and very slow to simulate */
+  buttons(b);
+}
 box_t *box_new(const char *elf, double open_ms, double close_ms, double tau) {
   avr_global_logger_set(log_quiet);
   box_t *b = calloc(1, sizeof *b);
@@ -74,7 +79,6 @@ box_t *box_new(const char *elf, double open_ms, double close_ms, double tau) {
   b->avr->vcc = b->avr->avcc = b->avr->aref = 5000;
   b->avr->log = LOG_NONE;
   b->avr->sleep = no_sleep;
-  for (int i = 0; i < 2; i++) avr_extint_set_strict_lvl_trig(b->avr, i, 0);        /* not used here, and very slow to simulate */
   uint32_t flags = 0;
   avr_ioctl(b->avr, AVR_IOCTL_UART_SET_FLAGS('0'), &flags);
   avr_irq_register_notify(avr_io_getirq(b->avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_OUTPUT), letter, b);
@@ -86,7 +90,7 @@ box_t *box_new(const char *elf, double open_ms, double close_ms, double tau) {
   b->close_ns = close_ms * 16000;
   b->tau = tau;
   b->level[2] = 1;                             /* green not pressed; red not pressed, hold button held */
-  buttons(b);
+  again(b);
   return b;
 }
 
@@ -111,13 +115,14 @@ void box_hang(box_t *b, int dead) {
   if (dead) b->avr->sreg[S_I] = 0;
 }
 
-void box_reset(box_t *b) { avr_reset(b->avr); buttons(b); add(b, 3, 0); }
+void box_reset(box_t *b) { avr_reset(b->avr); again(b); add(b, 3, 0); }
 void box_eeprom(box_t *b, uint8_t *to, int write) {
   avr_eeprom_desc_t d = {.ee = to, .offset = 0, .size = 64};
   avr_ioctl(b->avr, write ? AVR_IOCTL_EEPROM_SET : AVR_IOCTL_EEPROM_GET, &d);
 }
 uint64_t box_cycle(box_t *b) { return b->avr->cycle; }
-uint32_t box_pc(box_t *b) { return b->avr->pc; }
+int box_peek(box_t *b, int at) { return b->avr->data[at]; }            /* one byte of its memory, to look at and to change */
+void box_poke(box_t *b, int at, int value) { b->avr->data[at] = value; }
 int box_events(box_t *b, event_t *to, int max) {
   int n = b->n < max ? b->n : max;
   memcpy(to, b->ev, n * sizeof *to);
@@ -134,7 +139,7 @@ int box_run(box_t *b, uint64_t cycles) {
     if (st == cpu_Done || st == cpu_Crashed) return -1;
     if (a->pc == 0 && was != 0) {
       add(b, 3, 1);
-      buttons(b);                              /* a restart forgets them */
+      again(b);
     }
     int coil = 0;
     for (int i = 0; i < 2; i++) if (a->data[DDRD_AT] & (1 << (4 + i)) && !(a->data[PORTD_AT] & (1 << (4 + i)))) coil |= 1 << i;

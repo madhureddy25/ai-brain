@@ -29,7 +29,9 @@ rover.drive(my_ai, "bring the parcel to the door", seconds=120)
 
 `my_ai(seen)` gives back `(push, bend)`, or `None` when it is done. If the machine can turn on the spot, write `Machine(..., spot=True)`; then the AI may add a third number, and `move` gets three.
 
-What a `Thing` can say about itself: where it is and how big, how fast it goes and in which direction, whether it may move off in any direction at any moment (`any`, for people), and which way it will take (`way`, for a car in its lane). What your sensors do not see, the shield does not know.
+What a `Thing` can say about itself: where it is and how big, how fast it goes and in which direction, whether it may move off in any direction at any moment (`any`, for people), and which way it will take (`way`, for a car in its lane). What your sensors do not see, the shield does not know. Every number must be a normal one, or the machine brakes: leave out the rays of a laser scanner that had no echo (`inf`), and those that failed (`nan`) are a reason to brake.
+
+`drive` gives back why the drive ended. If it says that commands "came later than the limits allow", this computer was too slow for the shield, and its promise did not hold all the time.
 
 ## The numbers of the shield
 
@@ -61,7 +63,7 @@ On the simulated chip the motors were without power within 100 ms every time, an
 | Part | Remarks |
 | --- | --- |
 | Arduino Uno or Nano (ATmega328P, 16 MHz, 5 V) | Other boards do not work with this program |
-| Board with 2 relays, 5 V coil | Contacts for at least twice the current that your motors take when they are blocked, at the voltage of your battery, **for direct current** |
+| Board with 2 relays, 5 V coil | Contacts for at least twice the current that your motors take when they are blocked, at the voltage of your battery, **for direct current**. Best one that switches on when its input is low; most do |
 | Green button (closes when pressed) | Starts the motors |
 | Red mushroom button (opens when pressed) | Emergency stop. A broken wire counts as pressed |
 | Hold-to-run button, or a piece of wire | Only while it is held, the motors run. Without one: connect pin 6 to GND |
@@ -92,14 +94,14 @@ battery − ──────────────────────�
 | A0, A1 | the two dividers |
 | 5V, GND | relay board |
 
-Most relay boards switch on when their input is **low**. If yours switches on when it is high, change `RELAY_ON 0` to `1` at the top of the program.
+Most relay boards switch on when their input is **low**. If yours switches on when it is high, change `RELAY_ON 0` to `1` at the top of the program, and put 10 kΩ from pin 4 to GND and from pin 5 to GND: for up to two seconds after power-on the chip does not hold these pins yet.
 
 The relays cut the power of the **motors**, not of the computer: it has to be able to report what happened.
 
 ### First test, without motors
 
 1. Leave the motor driver out. Put a small 12 V lamp in its place.
-2. Open `machines/stopbox/stopbox.ino` in the Arduino IDE, choose your board and press **Upload**. No library is needed.
+2. Open `machines/stopbox/stopbox.ino` in the Arduino IDE, choose your board and press **Upload**. No library is needed. (It was translated with the Arduino's own builder for Uno and Nano, and that translation passed the same tests on the simulated chip.)
 3. Give it a key. Hold the green button while you press the reset button of the Arduino, and keep holding it:
 
    ```
@@ -115,7 +117,7 @@ The relays cut the power of the **motors**, not of the computer: it has to be ab
    python -m aibrain box run --port COM5
    ```
 
-5. Press the green button and let it go. The lamp goes on.
+5. The terminal says "it is there". Press the green button for a moment and let it go. The terminal says "tests its relays", then "motors on", and the lamp goes on. If the box does not start, the terminal says why.
 6. Now switch it off in every way you can think of, and look at the lamp each time: `python -m aibrain stop`, the red button, the hold-to-run button, the USB cable, closing the program, the reset button. Each time it must go dark, and stay dark until the next green button.
 
 If the lamp ever stays on, or goes on by itself: take the battery out and do not use the box.
@@ -136,12 +138,16 @@ The box takes a computer that does not answer for 65 ms for a dead one. That is 
 
 | Message | Meaning |
 | --- | --- |
+| Nothing comes from the box | Wrong port, or the program is not in the chip |
+| does not start: no right answer | Everything is stopped (`aibrain start`), or the box has another key (`aibrain box key`) |
+| does not start: the red button is pressed, or the hold-to-run button is not held | A broken wire to one of them looks the same |
+| a relay does not open | It finds out which one, and says so within three seconds. Until then a STOP names this box as not confirmed |
 | relay 1 sticks, relay 2 sticks | The contacts are welded together. The other relay has switched off. Replace the relay board |
 | no battery, or relay 1 does not close | Look at the fuse and the wires |
 | relay 2 does not close | The same, behind relay 1 |
 | **DANGER: both relays stick** | The motors still have power. Take the battery out |
 
-After a fault the box has to be switched off and on again.
+After a fault the box has to be switched off and on again. An older Nano (in the Arduino IDE: "ATmega328P (Old Bootloader)") also has to be unplugged after its own program has hung: the bootloader of these boards does not come back by itself. The motors stay off in the meantime; that was tried on the simulated chip.
 
 ## Try it in the simulator: a rover among people
 

@@ -3,6 +3,7 @@
 
     python bench/stopbox_check.py              1,000 stops, 1,000 silences, 1,000 wrong answers and the rest
     python bench/stopbox_check.py --times 40   quick
+    python bench/stopbox_check.py --elf FILE   the same with a program that something else has translated, for example the Arduino IDE; not saved
 
 Time is counted in cycles of the chip, so a slow computer changes nothing.
 """
@@ -21,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "stopbox"))
 import chip as chips  # noqa: E402
 
 WORK = Path(__file__).resolve().parent / "results" / "work" / "stopbox"
+ELF = [WORK / "stopbox.elf"]
 LIMIT = 90.0                    # ms for the chip; the relays may need 10 more
 SIDES = ("random", "played again", "for another question", "cut short", "one bit changed", "too late")
 
@@ -30,7 +32,7 @@ class Rig:
 
     def __init__(self, seed: int, **kw) -> None:
         self.r = random.Random(seed)
-        self.chip = chips.Chip(WORK / "stopbox.elf", WORK / "libchip.so", **kw)
+        self.chip = chips.Chip(ELF[0], WORK / "libchip.so", **kw)
         self.way: list[tuple[float, bytes]] = []            # what is on the cable, with its time of arrival
         self.said: list[tuple[float, str]] = []
         self.old: list[bytes] = []
@@ -172,13 +174,14 @@ def broken(seed: int) -> dict[str, bool]:
         rig.chip.events.clear()
         rig.press()
         ok[f"relay {k} sticks while on: the other one switches off, and it does not start again"] = on and motors <= LIMIT + 10 and never_on(rig, 12.0 * (k - 1)) and fault(rig, k)
+        ok[f"relay {k} sticks while on: 'off' is not said before that is sure"] = on and any(line.startswith("#stuck") for _, line in rig.said) and not any(line.startswith("#off") for _, line in rig.said)
     rig = fresh()                                           # nothing can switch off any more. At least it has to be said
     rig.press()
     rig.chip.set("stuck1", 1)
     rig.chip.set("stuck2", 1)
     rig.reply = lambda q, at: b"!\n"
     rig.go(3300)
-    ok["both relays stick: it says that the motors still have power"] = fault(rig, 5)
+    ok["both relays stick: it says that the motors still have power, and never that they are off"] = fault(rig, 5) and not any(line.startswith("#off") for _, line in rig.said)
     rig = fresh()
     rig.chip.set("stuck1", -1)
     rig.press()
@@ -221,15 +224,35 @@ def broken(seed: int) -> dict[str, bool]:
     rig.reply = lambda q, at: b"!\n"
     rig.go(100)
     rig.press()
-    ok["it does not start while everything is stopped"] = never_on(rig)
+    ok["it does not start while everything is stopped, and says why"] = never_on(rig) and rig.said[-1][1] == "#not answer"
+    rig = fresh()
+    rig.press(rig.r.uniform(12, 35))
+    short = rig.said[-1][1] == "#not press"
+    rig.chip.set("red", 1)
+    rig.go(50)
+    rig.press()
+    ok["pressed too shortly, or the red button is pressed: it does not start, and says why"] = never_on(rig) and short and rig.said[-1][1] == "#not button"
+    rig = fresh()                                           # the time of the last answer runs out between "is there time left?" and the start
+    rig.chip.set("green", 1)
+    rig.go(100)
+    rig.chip.set("green", 0)
+    began = rig.chip.until("state", 1, 50)
+    rig.chip.poke("left", 0)
+    rig.reply = lambda q, at: None
+    rig.go(500)
+    ok["the time runs out at the very moment in which it begins to switch on: no relay stays closed"] = began and never_on(rig)
     return ok
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--times", type=int, default=1000)
-    n = ap.parse_args().times
+    ap.add_argument("--elf", type=Path)
+    a = ap.parse_args()
+    n = a.times
     chips.build(WORK)
+    if a.elf:
+        ELF[0] = a.elf
     parts = max(4, n // 25)
     res: dict = {}
     with Pool() as pool:
@@ -248,7 +271,7 @@ def main() -> int:
     passed = all(v.get("failed", 0) == 0 for v in res.values()) and all(all(c.values()) for c in checks)
     print("PASS" if passed else "FAIL", json.dumps(res, indent=1))
     out = {"passed": passed, "on a simulated chip only": True, "limit for the chip, ms": LIMIT, "program": chips.PROGRAM.name, **res}
-    if n >= 1000:
+    if n >= 1000 and not a.elf:
         print("Saved:", save("stopbox", out))
     return 0 if passed else 1
 

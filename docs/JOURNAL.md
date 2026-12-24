@@ -32,6 +32,23 @@ The pre-registration asks for a note here whenever a definition changes. Both ch
 | If both relays stick, nothing can switch off any more, and the box said nothing about it. | The list of broken parts | It says so, as a danger, and names the relay if only one sticks. |
 | A test measured seconds and failed on a slower day. | The computer was 40 % slower in the evening | It measures growth: twice the text must not take four times as long. |
 
+### Everything new was read once more, after it had passed all of its tests
+
+Each suspicion was tried as an experiment before anything was changed, as in the round before. Then came a test that failed, then the repair. After that everything was measured again from zero.
+
+| What was found | Why it mattered | What changed |
+| --- | --- | --- |
+| **After five seconds the stop service forgot a box whose motors were on.** It closes a line on which nothing comes, and the box reports only when something changes. All stops of the test had come within the first second | A STOP no longer waited for the box, and would not have named one that did not switch off | The report is repeated every second. In the test, every 20th stop now comes after six seconds |
+| **In the chip: if the time of the last answer ran out in the few cycles between "is there time left?" and the start of the relay test, the motors would have stayed on for good**, also without any answer | The worst that this box can do. It is so rare that no random test had found it. It was found by reading, and proved by setting the counter to zero at exactly that moment | The interrupt opens the relays in every millisecond without a fresh answer, not only in the one in which the time runs out |
+| **"Off" was said although a relay had not opened**; which one it was came up to three seconds later | If both stick, the STOP had already been confirmed | "Off" is only said when it has been measured. Before that: "a relay does not open", and the STOP names the box |
+| A STOP in the 60 ms in which the box switches on did not wait for it | The STOP came back a moment too early | The box says that it begins its test |
+| **Things with a number that is no number (`nan`) were "nothing there"**, on a bend and when turning on the spot. Laser scanners send that when a ray fails | The machine drives on although its sensor is broken | It brakes |
+| **A car that came towards us in reverse counted as one that stands**, because its speed was below zero | The shield let the machine drive on | It is a car that points the other way |
+| Two drives of one machine at the same time both got their permit, and their commands mixed | Neither shield knew what the other one had sent | The second one is refused |
+| The cable program printed first and reported then. A terminal can stand still, on Windows as soon as somebody marks a text in it | No report, and a STOP that does not wait | Screen and report are threads of their own, and whoever cannot report does not answer the box either |
+| "The box is connected" was printed before anybody had looked. If the box did not start, it did not say why | Whoever builds it would not have known where to look | It says when it hears the box, and the box says why it does not start |
+| Nobody had translated the program with the tools of the Arduino IDE | The owner would have been the first | Done, for Uno and Nano, and that translation passed the same tests. With the older bootloader of the Nano, the chip does not come back after its program has hung; the motors stay off |
+
 ### What does not work
 
 **In road traffic the shield is not enough.** In 200 scenes our car drove into another one once with the shield, and 75 times without. But it does that by stopping, and in the simulator the others do not brake for a car that stands in their way: 40 of them drove into ours. All crashes together went from 83 to 41, and the pass number was one fifth. Waiting before a crossing, looking further ahead and keeping a wider distance were tried; none of them helped, and one caused a new crash, so they were taken out again. A road needs a plan for where to stop, not only whether.

@@ -9,7 +9,7 @@
    Wiring, parts and the first test: docs/MACHINES.md. Tested only on a simulated chip so far. This is not a certified
    safety device: do not use it where a failure could hurt somebody.
 
-   Lines from the box:  ?<16 hex>  a question        #hello, #on, #off, #fault, #key  what happened
+   Lines from the box:  ?<16 hex>  a question        #hello, #test, #on, #off, #stuck, #fault, #not, #key  what happened
    Lines to the box:    =<16 hex>  the answer        !  off at once        K<64 hex>  a new key (hold the green button while
    the box starts)
 */
@@ -50,6 +50,8 @@ static uint8_t open_question;                   /* a question is out and not ans
 static uint16_t asked_at;
 
 /* ------------------------------------------------------------------ relays */
+/* always in one instruction (sbi, cbi), so that the interrupt can never come in the middle */
+static inline void relay(uint8_t pin, uint8_t on) __attribute__((always_inline));
 static inline void relay(uint8_t pin, uint8_t on) {
   if (on == RELAY_ON) PORTD |= _BV(pin); else PORTD &= ~_BV(pin);
 }
@@ -68,7 +70,9 @@ ISR(TIMER2_COMPA_vect) {
     if (state == ON || state == TEST) opened = 2;
     loop_ms = 2;
   }
-  if (left && --left == 0) {
+  if (left) left--;
+  if (!left) {                                  /* not only when the time runs out, but in every millisecond after that: whatever the
+                                                   rest of the program is doing, without a fresh answer no relay stays closed */
     both_off();
     if ((state == ON || state == TEST) && !opened) opened = 1;
   }
@@ -235,8 +239,9 @@ static void off(uint8_t why, uint8_t new_state) {
   uint16_t t = now();
   while (live(0) && since(t) < 30) wdt_reset();         /* how long does relay 1 take to open? */
   uint16_t took = since(t);
+  uint8_t sticks = live(0);
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { left = 0; opened = 0; state = new_state; }
-  SAY("#off ");
+  if (sticks) SAY("#stuck "); else SAY("#off ");        /* "off" is only said when it is sure */
   switch (why) {
     case 1: SAY("silence "); break;
     case 2: SAY("button "); break;
@@ -245,7 +250,7 @@ static void off(uint8_t why, uint8_t new_state) {
   }
   number(took);
   put('\n');
-  if (!live(0)) return;
+  if (!sticks) return;
   state = FAULT;                                        /* still power behind relay 1. Which one sticks? The motor side needs a moment to empty */
   for (t = now(); live(0) && since(t) < 3000;) wdt_reset();
   fault(live(0) ? live(1) ? 5 : 1 : 2);                 /* 1 or 2: the other relay has switched the motors off. 5: both stick */
@@ -269,6 +274,7 @@ static uint8_t pause_ms(uint16_t n) {
 /* a relay whose contacts are welded together must be found before the motors get power */
 static void start(void) {
   state = TEST;
+  SAY("#test\n");                                       /* said before the motors can have power, so that a stop from now on waits for us */
   if (live(0)) { fault(1); return; }                    /* power behind relay 1 although it is open */
   for (uint16_t t = now(); live(1);) {                  /* the motor side may need a moment to empty */
     if (!serve()) return;
@@ -378,7 +384,10 @@ int main(void) {
     if (g && !down) pressed = now();
     if (!g && down && state == OFF && pressed) {        /* the motors start when the button is let go: a stuck one starts nothing */
       uint16_t held = since(pressed);
-      if (held >= 50 && held <= 3000 && left && !LOOP_OPEN) start();
+      if (held < 50 || held > 3000) SAY("#not press\n");
+      else if (LOOP_OPEN) SAY("#not button\n");
+      else if (!left) SAY("#not answer\n");
+      else start();
     }
     if (g != down) { down = g; pause_ms(0); for (uint16_t t = now(); since(t) < 10;) serve(); }     /* it bounces for a few ms */
     if (since(blink) >= (state == FAULT ? 100 : 1000)) { blink = now(); PORTB ^= _BV(PB5); }

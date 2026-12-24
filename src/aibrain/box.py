@@ -6,6 +6,7 @@ It knows no key and decides nothing: if it breaks, hangs or is ended, the box he
 """
 from __future__ import annotations
 
+import math
 import os
 import queue
 import random
@@ -77,19 +78,25 @@ class Cable:
 
 
 WORDS = {"on": "motors on", "off silence": "motors off: no answer came", "off button": "motors off: a button", "off asked": "motors off: stopped",
-         "off test": "motors off", "fault 1": "fault: relay 1 sticks. The motors are off", "fault 2": "fault: relay 2 sticks. The motors are off",
+         "off test": "motors off", "test": "tests its relays", "stuck": "a relay does not open. Until it is clear which one, the motors may have power",
+         "fault 1": "fault: relay 1 sticks. The motors are off", "fault 2": "fault: relay 2 sticks. The motors are off",
          "fault 3": "fault: no battery, or relay 1 does not close", "fault 4": "fault: relay 2 does not close",
-         "fault 5": "DANGER: both relays stick, the motors still have power. Take the battery out", "hello": "the box has started"}
+         "fault 5": "DANGER: both relays stick, the motors still have power. Take the battery out", "hello": "the box has started",
+         "not press": "does not start: press the green button for a moment and let it go", "not button": "does not start: the red button is pressed, or the hold-to-run button is not held",
+         "not answer": "does not start: no right answer. Either everything is stopped (aibrain start), or the box has another key (aibrain box key)"}
+POWER = ("#test", "#on", "#stuck", "#fault 5")              # after these lines the motors have power, or may have it
+AGAIN = 1.0                                                 # seconds after which the state is reported again, also if it is the same
 
 
 def in_words(line: str) -> str:
-    return next((v for k, v in WORDS.items() if line[1:].startswith(k)), line[1:])
+    return next((v for k, v in WORDS.items() if line[1:].startswith(k)), line[1:]) + (". It has no key yet: aibrain box key" if line.endswith(" no key") else "")
 
 
 class Carrier:
-    """Carries questions and answers until `over` is set. An answer has to be back within 65 ms, so nothing else happens on that way:
-    what the box reports goes to the screen and to the stop service in a thread and on a line of its own, because a report is
-    written into the log, and a disk can be slow."""
+    """Carries questions and answers until `over` is set. An answer has to be back within 65 ms, so nothing else happens on that way.
+    What the box reports goes to the stop service in a thread and on a line of its own, because a report is written into the log,
+    and a disk can be slow; and to the screen in a third one, because a terminal can stand still (on Windows as soon as somebody
+    marks a text in it). Whoever cannot report does not answer either."""
 
     def __init__(self, home: Path, cable: Cable, name: str = "machine", say: Callable[[str], None] = lambda s: None) -> None:
         self.home, self.cable, self.name, self.say = home, cable, name, say
@@ -97,17 +104,23 @@ class Carrier:
         self.link: client.Link | None = None
         self.heard: list[tuple[float, str]] = []            # what the box has said, and when
         self._news: queue.Queue[str] = queue.Queue()
+        self._lines: queue.Queue[str] = queue.Queue()
 
     def run(self) -> None:
         tried, reports = -1.0, threading.Thread(target=self._report, daemon=True, name="reports of the box")
         reports.start()
+        threading.Thread(target=self._show, daemon=True, name="screen").start()
+        there, hint = False, time.monotonic() + 5
         try:
-            while not self.over:
+            while not self.over and reports.is_alive():
                 text = self.cable.line()
                 if self.link is None and time.monotonic() - tried > 0.5:
                     tried = time.monotonic()
                     self.link = self._connect()
                 if not text:
+                    if not there and time.monotonic() > hint:
+                        hint = math.inf
+                        self._lines.put("Nothing comes from the box. Is it the right port, and is the program in the chip (docs/MACHINES.md)?")
                     continue
                 if text[0] == "?":
                     self.cable.send(self._answer(text[1:]))
@@ -116,6 +129,10 @@ class Carrier:
                         self.heard = [*self.heard[-99:], (time.monotonic(), text)]
                         self.told.notify_all()
                     self._news.put(text)
+                    self._lines.put(f"Stop box {self.name}: {in_words(text)}")
+                if not there and text[0] in "?#":
+                    there = True
+                    self._lines.put(f"Stop box {self.name}: it is there. Its green button switches the motors on.")
         finally:
             self.over = True
             reports.join(1)
@@ -137,26 +154,28 @@ class Carrier:
                 self.link = None
         return f"={a}" if a else "!"                        # without a clear yes: off at once
 
+    def _show(self) -> None:
+        while True:
+            self.say(self._lines.get())
+
     def _report(self) -> None:
-        link: client.Link | None = None
-        open_report: dict | None = {"on": False, "text": "connected"}
+        """Tells the stop service what the box says, and tells it again every second. If the service hears nothing for five seconds, it
+        takes the contact for lost; so it always knows the state, also after it has been started again."""
+        link, state, again = None, {"on": False, "text": "connected"}, False
         while not self.over:
-            if open_report:                                 # until the stop service has it: it must know whether the motors are on
-                link = link or self._connect()
-                try:
-                    if link:
-                        link.ask("says", **open_report)
-                        open_report = None
-                        continue
-                except client.CoreGone:
-                    link = None
             try:
-                text = self._news.get(timeout=0.2)
+                if link is None:
+                    link, again = client.Link(self.home, "box", timeout=1.0, name=self.name), False
+                link.ask("says", again=again, **state)
+                again = True
+            except client.CoreGone:
+                link = None
+            try:
+                text = self._news.get(timeout=AGAIN if link else 0.2)
             except queue.Empty:
                 continue
-            self.say(f"Stop box {self.name}: {in_words(text)}")
-            if text.startswith(("#on", "#off", "#fault", "#hello")):
-                open_report = {"on": text in ("#on", "#fault 5"), "text": in_words(text)}
+            if text.startswith((*POWER, "#off", "#fault", "#hello")):
+                state, again = {"on": text.startswith(POWER), "text": in_words(text)}, False
         if link:
             link.close()
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable
 
 STANDS = 0.02               # m/s; slower than this counts as standing
@@ -114,6 +114,23 @@ class Thing:
     brake: float = 0.0
     turn: float = 0.0           # its way bends by this much, rad/s
     way: tuple[tuple[float, float], ...] = ()       # or the points that it will pass, for example along its lane; the first one is where it is
+
+
+def _sane(things: Iterable[Thing] | None) -> list[Thing] | None:
+    """The things, if everything that is said about them is a normal number. Otherwise None, and that means: brake. Something that
+    goes backwards is something that points the other way, and a direction is an angle between -pi and pi."""
+    try:
+        out = []
+        for t in things or ():
+            if not all(map(math.isfinite, (t.x, t.y, t.r, t.head, t.speed, t.long, t.any, t.push, t.brake, t.turn))) or min(t.r, t.long, t.any, t.push, t.brake) < 0:
+                return None
+            if t.way and not all(len(p) == 2 and math.isfinite(p[0]) and math.isfinite(p[1]) for p in t.way):
+                return None
+            head = math.remainder(t.head if t.speed >= 0 else t.head + math.pi, math.tau)
+            out.append(t if head == t.head else replace(t, head=head, speed=abs(t.speed)))
+        return None if things is None else out
+    except (AttributeError, TypeError, ValueError):         # not a thing, or something in it is not a number
+        return None
 
 
 def _run(v: float, a: float, t: float) -> tuple[float, float]:
@@ -268,19 +285,20 @@ class CourseShield:
         return left
 
     def allow(self, push: float, bend: float, speed: float, things: Iterable[Thing] | None) -> tuple[float, float, str]:
-        """The push and the bend that may go to the motors, and why. Anything missing or not a number means: brake."""
-        x, last = self.x, self.on_way[-1][1]
+        """The push and the bend that may go to the motors, and why. Anything missing or not a number means: brake. That is also so for
+        each thing, so leave out what a sensor has not seen, for example the rays of a laser scanner without an echo."""
+        x, last, known = self.x, self.on_way[-1][1], _sane(things)
         out = (-x.brake, last, "shield")
-        if things is None or not isinstance(speed, (int, float)) or not math.isfinite(speed) or speed < -x.speed_error:
+        if known is None or not isinstance(speed, (int, float)) or not math.isfinite(speed) or speed < -x.speed_error:
             out = (-x.brake, last, "sensor missing")
         elif not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (push, bend)):
             out = (-x.brake, last, "planner sent nonsense")
         else:
-            things, why = list(things), "ok"
+            why = "ok"
             wish = max(-x.brake, min(x.push, float(push)))
             if speed >= x.top_speed and wish > 0:
                 wish, why = 0.0, "top speed"
-            room = self._room(float(bend), wish, speed, things)
+            room = self._room(float(bend), wish, speed, known)
             if self._spare(speed, wish, room) >= 0:
                 out = (wish, float(bend), why)
             elif self._spare(speed, -x.brake, room) >= 0:
@@ -296,14 +314,14 @@ class CourseShield:
     def spot(self, rate: float, speed: float, things: Iterable[Thing] | None) -> float:
         """Turning on the spot, in rad/s, for a machine that can do that. Ask after `allow`, in the same step. Only while it stands
         and nothing is on its way that would move it. If the machine is not round, its corners need room as well."""
-        x, ring = self.x, max(abs(o) for o, _ in self.body)
-        if things is None or not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (rate, speed)):
+        x, ring, known = self.x, max(abs(o) for o, _ in self.body), _sane(things)
+        if known is None or not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (rate, speed)):
             return 0.0
         if speed > x.speed_error + STANDS or any(p > 0 for p, _ in self.on_way):
             return 0.0
         if ring > 0:
             ring += max(h for _, h in self.body) + x.gap_error + x.keep
-            if any(math.hypot(t.x, t.y) <= ring + t.r + t.long + (t.any + t.speed) * (x.delay + x.step) for t in things):
+            if any(math.hypot(t.x, t.y) <= ring + t.r + t.long + (t.any + t.speed) * (x.delay + x.step) for t in known):
                 return 0.0
         self.spins[-1] = rate
         return rate

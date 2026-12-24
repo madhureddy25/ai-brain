@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from .core import REST
 from .guard import Guard
 from .shield import STANDS, CourseShield, Thing
 from .stopstate import KILL, PAUSE, RUN
@@ -49,16 +50,31 @@ class Machine:
         x = shield.x
         self.guard, self.shield, self.look, self.move, self.fresh, self.spot = guard, shield, look, move, fresh, spot
         self.rest = rest if rest is not None else x.delay + x.step + x.top_speed / x.brake + 0.5
+        if self.rest > REST:
+            raise ValueError(f"This machine needs up to {self.rest:.1f} s until it stands, and a stop waits {REST:.0f} s at most before it ends the program that brakes.")
+        self._wheel = threading.Lock()                      # one drive at a time
         self.tool = f"drive_{name}"
         self.used = 0                                       # how often the shield had to step in
+        self.late = 0                                       # how often this computer was too slow for the `step` of the limits
         guard.plug(self.tool, "send", describe=lambda a: f"drive the machine {name!r} for up to {a['seconds']:g} seconds: {a['task']}")
 
     def drive(self, ai: Callable[[Seen], tuple[float, ...] | None], task: str, seconds: float = 60.0) -> str:
-        """Returns why the drive ended. A stop raises Stopped, but only after the machine stands."""
+        """Returns why the drive ended. A stop raises Stopped, but only after the machine stands. If this computer was too slow to
+        decide as often as the limits say, that is said as well: then the shield could not keep all of its promise."""
+        if not self._wheel.acquire(blocking=False):
+            raise Refused("This machine is driving already.")
+        try:
+            return self._drive(ai, task, seconds)
+        finally:
+            self._wheel.release()
+
+    def _drive(self, ai: Callable[[Seen], tuple[float, ...] | None], task: str, seconds: float) -> str:
         p = self.guard._begin(self.tool, {"task": task, "seconds": seconds, "top speed": self.shield.x.top_speed}, rest=self.rest)
-        ended = "the program broke off"
+        ended, self.late = "the program broke off", 0
         try:
             ended = self._loop(ai, time.monotonic() + seconds)
+            if self.late:
+                ended += f" ({self.late} of its commands came later than the limits allow)"
         finally:
             try:
                 ended += self._stand()
@@ -93,7 +109,7 @@ class Machine:
                     return
         threading.Thread(target=think, daemon=True, name="driver").start()
         try:
-            next_time = time.monotonic()
+            next_time, last = time.monotonic(), math.inf
             while not over:
                 now = time.monotonic()
                 if brain.mode != RUN:
@@ -105,6 +121,8 @@ class Machine:
                 w = wish
                 push, bend, turn = w[1:] if w and now - w[0] <= self.fresh else (-x.brake, self.shield.on_way[-1][1], 0.0)
                 self._command(push, bend, turn, seen)
+                self.late += time.monotonic() - last > 1.5 * x.step
+                last = time.monotonic()
                 next_time = max(next_time + x.step, time.monotonic() - x.step)      # never tries to catch up on what it missed
                 time.sleep(max(0.0, next_time - time.monotonic()))
             return over

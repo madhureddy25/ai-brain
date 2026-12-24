@@ -125,7 +125,7 @@ type Brain struct {
 type Box struct {
 	name string
 	key  []byte
-	on   bool
+	on   bool // the motors have power, or may have it
 }
 
 type Core struct {
@@ -416,9 +416,11 @@ func (c *Core) boxRequest(b *Box, m object) object {
 	case "says":
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		b.on, _ = m["on"].(bool)
-		c.boxes[b] = true // a line on which it only asks does not count as a box
-		c.write("box", object{"name": b.name, "says": cut(text(m, "text"), 80)})
+		b.on, _ = m["on"].(bool) // it says so again every second, and after five silent seconds this line is closed
+		c.boxes[b] = true        // a line on which it only asks does not count as a box
+		if again, _ := m["again"].(bool); !again {
+			c.write("box", object{"name": b.name, "says": cut(text(m, "text"), 120)})
+		}
 		c.tell()
 		return object{"ok": true}
 	default:

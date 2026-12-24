@@ -109,7 +109,7 @@ class BoxLink:
     """A stop box: a small chip with relays between the battery and the motors of a machine."""
 
     def __init__(self, name: str, key: bytes) -> None:
-        self.name, self.key, self.on = name, key, False
+        self.name, self.key, self.on = name, key, False     # on: the motors have power, or may have it
 
 
 class Core:
@@ -253,10 +253,11 @@ class Core:
             return {"ok": True, "answer": hmac.new(b.key, b"a" + question, hashlib.sha256).hexdigest()[:16]}
         if m.get("op") == "says":
             with self.cv:
-                b.on = m.get("on") is True
+                b.on = m.get("on") is True                  # it says so again every second, and after five silent seconds this line is closed
                 if b not in self.boxes:                     # a line on which it only asks does not count as a box
                     self.boxes.append(b)
-                self._note("box", {"name": b.name, "says": str(m.get("text", ""))[:80]})
+                if m.get("again") is not True:
+                    self._note("box", {"name": b.name, "says": str(m.get("text", ""))[:120]})
                 self.cv.notify_all()
                 return {"ok": True}
         raise Refused("unknown request of a stop box")
